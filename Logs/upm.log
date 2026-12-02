@@ -1,0 +1,55 @@
+[2026-12-02T10:05:03.231Z][INFO] Command-line: 'C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.0f1\\Editor\\Data\\Resources\\PackageManager\\Server\\UnityPackageManager.exe' server -s 22796 --ipc-path Unity-Upm-22796 -l 2 --log-file C:\\Users\\eglxg\\Documents\\GitHub\\3DGameBasicPropHunt/Logs/upm.log
+[2026-12-02T10:05:03.305Z][INFO] IPC server started (IPC path=Unity-Upm-22796).
+[2026-12-02T10:05:03.305Z][INFO] Hint: To connect to this UPM instance, launch Unity with the command-line parameter -upmIpcPath Upm-22796.
+[2026-12-02T10:05:14.055Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:05:14.746Z][INFO] config:project:get-registries <-- Request received
+params: {}
+[2026-12-02T10:05:14.801Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:05:15.087Z][INFO] project:resolve-packages <-- Request received
+params: {}
+[2026-12-02T10:05:15.268Z][INFO] config:project:get-registries --> 200 (522 ms)
+[2026-12-02T10:05:15.381Z][INFO] project:list-packages --> 200 (579 ms)
+[2026-12-02T10:05:15.382Z][INFO] project:list-packages --> 200 (1328 ms)
+[2026-12-02T10:05:17.053Z][WARN] Requested version [4.9.3] for package [com.unity.searcher] overridden by minimum version [4.9.5].
+[2026-12-02T10:05:17.055Z][INFO] project:resolve-packages --> 200 (1968 ms)
+[2026-12-02T10:06:22.562Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:06:22.657Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:06:22.941Z][INFO] project:list-packages --> 200 (379 ms)
+[2026-12-02T10:06:22.980Z][INFO] project:list-packages --> 200 (323 ms)
+[2026-12-02T10:06:23.097Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:06:23.283Z][INFO] project:list-packages --> 200 (186 ms)
+[2026-12-02T10:06:23.288Z][INFO] config:project:get-registries <-- Request received
+params: {}
+[2026-12-02T10:06:23.295Z][INFO] config:project:get-registries --> 200 (7 ms)
+[2026-12-02T10:06:29.464Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:06:29.690Z][INFO] project:list-packages --> 200 (226 ms)
+[2026-12-02T10:06:30.493Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:06:30.721Z][INFO] project:list-packages --> 200 (228 ms)
+[2026-12-02T10:06:38.296Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:06:40.010Z][INFO] project:list-packages --> 200 (1714 ms)
+[2026-12-02T10:09:33.814Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:09:34.255Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:09:38.762Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:09:38.974Z][INFO] project:list-packages --> 200 (4719 ms)
+[2026-12-02T10:09:38.977Z][INFO] project:list-packages --> 200 (5163 ms)
+[2026-12-02T10:09:39.115Z][INFO] project:list-packages --> 200 (353 ms)
+[2026-12-02T10:09:39.276Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:09:39.503Z][INFO] project:list-packages --> 200 (227 ms)
+[2026-12-02T10:09:39.826Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:09:40.015Z][INFO] project:list-packages --> 200 (189 ms)
+[2026-12-02T10:09:40.474Z][INFO] project:list-packages <-- Request received
+params: {}
+[2026-12-02T10:09:40.666Z][INFO] project:list-packages --> 200 (192 ms)
