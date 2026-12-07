@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f6c1129dc9cb3e4198f6ffe08e6db78, type: 3}
+  m_Name: PropCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.PropCatalog
+  props:
+  - displayName: Caisse
+    prefab: {fileID: 7972550406605187897, guid: e846e5b8c5e971c4a9edfba281535f27, type: 3}
+  - displayName: Tonneau
+    prefab: {fileID: 2849902063282926366, guid: 281b22a80ee84c541a7c2e46d387b014, type: 3}
+  - displayName: Ballon
+    prefab: {fileID: 5759342634400875594, guid: c2bcf7a6baaa13540aff585dc4b7849d, type: 3}
+  - displayName: Chaise
+    prefab: {fileID: 5916459687792406637, guid: bb642704e7065eb4db47d4fc6a9c30f6, type: 3}
+  - displayName: Table
+    prefab: {fileID: 27862494153610736, guid: 0a276ffbaf4795c489010727cf98fd7c, type: 3}
+  - displayName: Plante
+    prefab: {fileID: 2009750877775323538, guid: c63021e002689cd43a26d1a254ff2b48, type: 3}
+  - displayName: Lampadaire
+    prefab: {fileID: 4963355098972853916, guid: bdfa357f714b1854b9dbc2c0c7b693bf, type: 3}
+  - displayName: Poubelle
+    prefab: {fileID: 8155743949835106793, guid: 03fffe7b5c883c74aa1ff16083110940, type: 3}
+  - displayName: Carton
+    prefab: {fileID: 3425950793280901197, guid: b699bbb218262c0429ed8824c7b4fc93, type: 3}
