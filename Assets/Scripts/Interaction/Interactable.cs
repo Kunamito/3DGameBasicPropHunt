@@ -1,3 +1,5 @@
+using PropHunt.Net;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace PropHunt.Interaction
@@ -6,7 +8,7 @@ namespace PropHunt.Interaction
     /// Base class for everything the player can interact with (feature 14).
     /// Needs a collider on this object or a child so the raycast / proximity check can find it.
     /// </summary>
-    public abstract class Interactable : MonoBehaviour
+    public abstract class Interactable : NetworkBehaviour
     {
         [SerializeField] string prompt = "Interact";
         public Color highlightColor = new Color(1f, 0.85f, 0.2f);
@@ -19,6 +21,13 @@ namespace PropHunt.Interaction
         public virtual string Prompt => prompt;
         public virtual bool CanInteract(PlayerInteractor interactor) => true;
         public abstract void Interact(PlayerInteractor interactor);
+
+        /// <summary>
+        /// Host-side check for requests coming from a client: the sender must be a spawned player standing close enough.
+        /// Interactions are requests, the host validates and decides (one writer per value).
+        /// </summary>
+        protected bool SenderInRange(RpcParams rpcParams, float range = 8f)
+            => NetworkPlayer.IsNear(rpcParams.Receive.SenderClientId, transform.position, range);
 
         protected virtual void Awake()
         {

@@ -37,6 +37,16 @@ namespace PropHunt.Player
             SetCursorLock(true);
         }
 
+        /// <summary>Called when the local player spawns (the player no longer exists in the scene at edit time).</summary>
+        public void SetTarget(Transform newTarget, PlayerInputReader reader)
+        {
+            target = newTarget;
+            input = reader;
+            _hasPivot = false;
+            if (newTarget != null) _yaw = newTarget.eulerAngles.y;
+            SetCursorLock(true);
+        }
+
         public void SetCursorLock(bool locked)
         {
             _cursorLocked = locked;
@@ -68,7 +78,8 @@ namespace PropHunt.Player
             var hits = Physics.SphereCastAll(_pivot, collisionRadius, back, distance, collisionMask, QueryTriggerInteraction.Ignore);
             foreach (var h in hits)
             {
-                if (h.transform.IsChildOf(target) || h.rigidbody != null && !h.rigidbody.isKinematic) continue;
+                if (h.transform.IsChildOf(target) || h.collider.GetComponentInParent<PlayerController>() != null ||
+                    h.rigidbody != null && !h.rigidbody.isKinematic) continue;
                 if (h.distance > 0f && h.distance < dist) dist = Mathf.Max(h.distance, 0.3f);
             }
 

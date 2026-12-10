@@ -500,9 +500,15 @@ namespace PropHunt.Player
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
             Rigidbody body = hit.collider.attachedRigidbody;
-            if (body == null || body.isKinematic || hit.moveDirection.y < -0.3f) return;
-            if (body.GetComponent<PhysicsPickup>() is PhysicsPickup p && p.IsHeld) return;
+            if (body == null || hit.moveDirection.y < -0.3f) return;
             Vector3 pushDir = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
+            // Networked props are simulated by the host (kinematic replicas on clients): ask the prop to be pushed.
+            if (body.TryGetComponent(out PhysicsPickup pickup))
+            {
+                if (!pickup.IsHeld) pickup.Push(pushDir * pushPower);
+                return;
+            }
+            if (body.isKinematic) return;
             body.linearVelocity = pushDir * pushPower;
         }
     }
