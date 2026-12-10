@@ -1,0 +1,434 @@
+using System.Collections.Generic;
+using PropHunt.Hunt;
+using UnityEngine;
+
+namespace PropHunt.Ui
+{
+    /// <summary>
+    /// IMGUI HUD of Prop Hunt: role menu, phase, timer, found / remaining props, health,
+    /// disguise status (as a hider), black screen (as the hunter during the hiding phase),
+    /// event feed, hit marker, damage flash, last-seconds countdown, phase banner,
+    /// spectator message and end screen.
+    ///
+    /// Everything new is detected automatically by polling the PropHuntGameManager
+    /// (no change needed elsewhere). Optional hooks for other scripts:
+    ///   PropHuntHUD.PushFeed("...");  PropHuntHUD.ShowHitMarker();  PropHuntHUD.ShowDamageFlash();
+    /// </summary>
+    public class PropHuntHUD : MonoBehaviour
+    {
+        public PropHuntGameManager game;
+
+        [Header("Options")]
+        public float lowTimeThreshold = 30f;   // timer turns orange
+        public float countdownThreshold = 10f; // timer blinks red + big countdown
+        public int maxFeedLines = 5;
+        public float feedLifetime = 4f;
+
+        GUIStyle _panel, _big, _title, _small, _button, _feedStyle, _huge;
+
+        // ---- static API (optional hooks)
+        class FeedLine { public string text; public float until; }
+        static readonly List<FeedLine> _feed = new List<FeedLine>();
+        static float _hitMarkerUntil;
+        static float _damageFlashUntil;
+
+        public static void PushFeed(string msg, float lifetime = 4f)
+        {
+            _feed.Add(new FeedLine { text = msg, until = Time.time + lifetime });
+        }
+        public static void ShowHitMarker(float duration = 0.25f) => _hitMarkerUntil = Time.time + duration;
+        public static void ShowDamageFlash(float duration = 0.4f) => _damageFlashUntil = Time.time + duration;
+
+        // ---- tracking state
+        bool _phaseInit;
+        RoundPhase _lastPhase;
+        int _lastAlive = -1;
+        float _lastHealth = -1f;
+        float _maxHealth;
+        string _bannerText;
+        float _bannerUntil;
+        string _damageText;
+        float _damageTextUntil;
+
+        void InitStyles()
+        {
+            if (_panel != null) return;
+            _panel = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter, richText = true };
+            _big = new GUIStyle(GUI.skin.label) { fontSize = 30, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = true, wordWrap = true };
+            _title = new GUIStyle(_big) { fontSize = 52 };
+            _huge = new GUIStyle(_big) { fontSize = 96 };
+            _small = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, richText = true, wordWrap = true };
+            _button = new GUIStyle(GUI.skin.button) { fontSize = 18, richText = true, wordWrap = true, alignment = TextAnchor.MiddleCenter };
+            _feedStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleRight, richText = true };
+        }
+
+        // ------------------------------------------------------------------ tracking (once per frame)
+
+        void Update()
+        {
+            if (game == null) game = PropHuntGameManager.Instance;
+            if (game == null) return;
+
+            TrackPhase();
+            TrackHiders();
+            TrackHealth();
+
+            _feed.RemoveAll(f => Time.time > f.until);
+            while (_feed.Count > maxFeedLines) _feed.RemoveAt(0);
+        }
+
+        void TrackPhase()
+        {
+            if (_phaseInit && game.Phase == _lastPhase) return;
+            _phaseInit = true;
+            _lastPhase = game.Phase;
+
+            if (game.Phase == RoundPhase.ChoosingRole || game.Phase == RoundPhase.Hiding)
+            {
+                _lastAlive = -1; _lastHealth = -1f; _maxHealth = 0f;
+                _feed.Clear();
+            }
+
+            if (game.Phase == RoundPhase.Hiding && !game.PlayerIsHunter) Announce("CACHE-TOI !");
+            else if (game.Phase == RoundPhase.Hunting) Announce(game.PlayerIsHunter ? "LA CHASSE COMMENCE !" : "LE CHASSEUR ARRIVE !");
+        }
+
+        void TrackHiders()
+        {
+            if (game.Phase != RoundPhase.Hunting) return;
+            int alive = game.HidersAlive;
+            if (_lastAlive >= 0 && alive < _lastAlive)
+            {
+                int found = game.HidersTotal - alive;
+                PushFeed($"<color=#FFD36B>Prop trouvé !</color>  ({found}/{game.HidersTotal})", feedLifetime);
+                if (game.PlayerIsHunter) ShowHitMarker();
+            }
+            _lastAlive = alive;
+        }
+
+        void TrackHealth()
+        {
+            if (game.Phase != RoundPhase.Hunting && game.Phase != RoundPhase.Hiding) return;
+            float cur = GetMyHealth();
+            if (cur < 0f) return;
+
+            _maxHealth = Mathf.Max(_maxHealth, cur);
+            if (_lastHealth >= 0f && cur < _lastHealth - 0.01f)
+            {
+                ShowDamageFlash();
+                _damageText = $"-{_lastHealth - cur:0}";
+                _damageTextUntil = Time.time + 1f;
+                if (game.PlayerIsHunter) PushFeed("<color=#FF7070>Mauvais objet !</color>", feedLifetime);
+                else if (cur <= 0f) PushFeed("<color=#FF7070>Tu as été trouvé !</color>", feedLifetime);
+            }
+            _lastHealth = cur;
+        }
+
+        void Announce(string text, float duration = 2.5f)
+        {
+            _bannerText = text;
+            _bannerUntil = Time.time + duration;
+        }
+
+        float GetMyHealth()
+        {
+            if (game.PlayerIsHunter) return game.ActiveHunter != null ? game.ActiveHunter.Health : -1f;
+            return game.playerHider != null ? game.playerHider.Health : -1f;
+        }
+
+        // ------------------------------------------------------------------ OnGUI
+
+        void OnGUI()
+        {
+            if (game == null) game = PropHuntGameManager.Instance;
+            if (game == null) return;
+            InitStyles();
+            GUI.depth = -10; // above the debug HUD
+
+            switch (game.Phase)
+            {
+                case RoundPhase.ChoosingRole:
+                    DrawRoleMenu();
+                    break;
+                case RoundPhase.Hiding:
+                    DrawHiding();
+                    DrawOverlays();
+                    break;
+                case RoundPhase.Hunting:
+                    DrawDamageFlash();
+                    DrawTopBar();
+                    DrawHunting();
+                    DrawHealthBar();
+                    DrawOverlays();
+                    break;
+                case RoundPhase.Over:
+                    DrawTopBar();
+                    DrawHealthBar();
+                    DrawEnd();
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------------ screens
+
+        void DrawRoleMenu()
+        {
+            float w = Screen.width, h = Screen.height;
+            Fill(new Rect(0, 0, w, h), new Color(0.05f, 0.06f, 0.09f, 0.92f));
+            GUI.Label(new Rect(0, h * 0.14f, w, 70), "PROP HUNT", _title);
+            GUI.Label(new Rect(0, h * 0.14f + 70, w, 30), "Choisis ton rôle", _small);
+
+            float bw = 320, bh = 170, gap = 40, y = h * 0.38f;
+            float x = (w - bw * 2 - gap) / 2f;
+            if (GUI.Button(new Rect(x, y, bw, bh),
+                    "<size=26><b>CHASSEUR</b></size>\n\nTrouve et élimine les props cachés.\nAttention : tirer sur un vrai objet coûte de la vie.\n\n<color=#bbbbbb>[1] ou [X]</color>", _button))
+                game.ChooseRole(PlayerRole.Hunter);
+            if (GUI.Button(new Rect(x + bw + gap, y, bw, bh),
+                    "<size=26><b>CACHÉ</b></size>\n\nReste immobile pour te transformer en objet et échappe au chasseur.\n\n<color=#bbbbbb>[2] ou [Y]</color>", _button))
+                game.ChooseRole(PlayerRole.Hider);
+        }
+
+        void DrawHiding()
+        {
+            float w = Screen.width, h = Screen.height;
+            int t = Mathf.CeilToInt(game.TimeLeft);
+            if (game.PlayerIsHunter)
+            {
+                // Blindfold: the hunter cannot see where the props go
+                Fill(new Rect(0, 0, w, h), new Color(0f, 0f, 0f, 0.97f));
+                GUI.Label(new Rect(0, h * 0.4f, w, 50), "Les props se cachent...", _big);
+                GUI.Label(new Rect(0, h * 0.4f + 50, w, 30), $"La chasse commence dans {t} s", _small);
+                return;
+            }
+
+            Fill(new Rect(0, 50, w, 80), new Color(0f, 0f, 0f, 0.5f));
+            GUI.Label(new Rect(0, 55, w, 40), $"Cache-toi ! Le chasseur arrive dans {t} s", _big);
+            GUI.Label(new Rect(0, 95, w, 30), "Reste immobile pour te transformer en objet", _small);
+            DrawDisguiseStatus();
+        }
+
+        // Top bar : [Trouvés]  [Timer]  [Restants]  + pips + health line
+        void DrawTopBar()
+        {
+            float cx = Screen.width / 2f;
+            int total = game.HidersTotal;
+            int alive = game.HidersAlive;
+            int found = Mathf.Clamp(total - alive, 0, total);
+
+            string phase = game.Phase == RoundPhase.Hunting ? "CHASSE" : "FIN DE MANCHE";
+            GUI.Box(new Rect(cx - 90, 10, 180, 52),
+                $"<size=12>{phase}</size>\n<size=26><b><color={TimerColor()}>{FormatTime(game.TimeLeft)}</color></b></size>", _panel);
+            GUI.Box(new Rect(cx - 300, 10, 200, 52),
+                $"<size=12>TROUVÉS</size>\n<size=24><b><color=#FFD36B>{found}</color></b></size> / {total}", _panel);
+            GUI.Box(new Rect(cx + 100, 10, 200, 52),
+                $"<size=12>RESTANTS</size>\n<size=24><b><color=#7CFC7C>{alive}</color></b></size>", _panel);
+
+            // One pip per prop: red = found, green = still hidden
+            if (total > 0 && total <= 24)
+            {
+                float pw = 14, pg = 6;
+                float x = cx - (total * pw + (total - 1) * pg) / 2f;
+                for (int i = 0; i < total; i++)
+                {
+                    Color c = i < found ? new Color(0.9f, 0.3f, 0.3f, 0.95f) : new Color(0.4f, 0.9f, 0.4f, 0.95f);
+                    Fill(new Rect(x + i * (pw + pg), 68, pw, 14), c);
+                }
+            }
+
+            string health;
+            if (game.PlayerIsHunter)
+                health = $"Vie : <b>{HunterHealth()}</b>";
+            else
+            {
+                var me = game.playerHider;
+                health = $"Ta vie : <b>{(me != null ? me.Health : 0):0}</b>   |   Chasseur : <b>{HunterHealth()}</b> PV";
+            }
+            GUI.Label(new Rect(cx - 300, 84, 600, 24), health, _small);
+        }
+
+        void DrawHunting()
+        {
+            float w = Screen.width, h = Screen.height;
+            if (game.PlayerIsHunter)
+            {
+                GUI.Label(new Rect(0, h - 60, w, 24), "[Clic gauche / RT] Tirer   -   attention : tirer sur un vrai objet coûte de la vie", _small);
+                return;
+            }
+
+            // Hider already found -> spectator message
+            if (game.playerHider != null && game.playerHider.Health <= 0f)
+            {
+                Fill(new Rect(0, h - 120, w, 70), new Color(0f, 0f, 0f, 0.6f));
+                GUI.Label(new Rect(0, h - 115, w, 36), "<color=#FF7070>Tu as été trouvé</color>", _big);
+                GUI.Label(new Rect(0, h - 80, w, 24), "Attends la fin de la manche...", _small);
+                return;
+            }
+            DrawDisguiseStatus();
+        }
+
+        void DrawDisguiseStatus()
+        {
+            var disguise = game.playerHider != null ? game.playerHider.Disguise : null;
+            if (disguise == null) return;
+            float w = Screen.width, h = Screen.height;
+            Rect r = new Rect(w / 2f - 200, h - 110, 400, 50);
+
+            if (disguise.IsDisguised)
+            {
+                string name = disguise.CurrentProp != null ? disguise.CurrentProp.displayName : "objet";
+                GUI.Box(r, $"Tu es : <b>{name}</b>  -  ne bouge plus !", _panel);
+                var input = game.playerInput;
+                if (input != null)
+                {
+                    bool pad = input.CurrentDevice == "Gamepad";
+                    string key = input.GetBindingLabel(input.ChangePropAction, pad);
+                    GUI.Label(new Rect(r.x, r.yMax + 4, r.width, 24), $"[{key}] Changer d'objet", _small);
+                }
+                return;
+            }
+
+            GUI.Box(r, "", _panel);
+            Rect bar = new Rect(r.x + 10, r.y + 30, r.width - 20, 10);
+            Fill(bar, new Color(0f, 0f, 0f, 0.6f));
+            Fill(new Rect(bar.x, bar.y, bar.width * disguise.IdleProgress, bar.height), new Color(0.4f, 0.9f, 0.4f, 0.9f));
+            GUI.Label(new Rect(r.x, r.y + 4, r.width, 24), "Reste immobile pour te transformer...", _small);
+        }
+
+        void DrawHealthBar()
+        {
+            float cur = GetMyHealth();
+            if (cur < 0f) return;
+            float max = Mathf.Max(_maxHealth, cur, 1f);
+            float frac = Mathf.Clamp01(cur / max);
+
+            Rect r = new Rect(10, Screen.height - 68, 260, 24);
+            Fill(r, new Color(0f, 0f, 0f, 0.6f));
+            Fill(new Rect(r.x + 2, r.y + 2, (r.width - 4) * frac, r.height - 4),
+                Color.Lerp(new Color(0.9f, 0.25f, 0.25f), new Color(0.4f, 0.9f, 0.4f), frac));
+            GUI.Label(r, $"VIE  {cur:0}", _small);
+        }
+
+        void DrawEnd()
+        {
+            float w = Screen.width, h = Screen.height;
+            float y = h * 0.33f;
+            Fill(new Rect(0, y, w, 190), new Color(0f, 0f, 0f, 0.65f));
+            string color = game.PlayerWon ? "#7CFC7C" : "#FF7070";
+            string title = game.PlayerWon ? "VICTOIRE" : "DÉFAITE";
+            GUI.Label(new Rect(0, y + 10, w, 50), $"<color={color}>{title}</color>", _big);
+            GUI.Label(new Rect(0, y + 60, w, 26), game.ResultMessage, _small);
+
+            int found = Mathf.Clamp(game.HidersTotal - game.HidersAlive, 0, game.HidersTotal);
+            GUI.Label(new Rect(0, y + 84, w, 24),
+                $"<color=#bbbbbb>Props trouvés : {found}/{game.HidersTotal}   |   Temps restant : {FormatTime(game.TimeLeft)}</color>", _small);
+
+            float bw = 230, gap = 30, bx = (w - bw * 2 - gap) / 2f;
+            if (GUI.Button(new Rect(bx, y + 120, bw, 50), "Rejouer  <color=#bbbbbb>[E]</color>", _button)) game.Replay();
+            if (GUI.Button(new Rect(bx + bw + gap, y + 120, bw, 50), "Changer de rôle  <color=#bbbbbb>[R]</color>", _button)) game.OpenRoleMenu();
+        }
+
+        // ------------------------------------------------------------------ overlays
+
+        void DrawOverlays()
+        {
+            DrawBanner();
+            DrawLastSecondsCountdown();
+            DrawFeed();
+            DrawDamageText();
+            DrawHitMarker();
+        }
+
+        void DrawBanner()
+        {
+            float left = _bannerUntil - Time.time;
+            if (left <= 0f || string.IsNullOrEmpty(_bannerText)) return;
+            var old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(left)); // fades out during the last second
+            GUI.Label(new Rect(0, Screen.height * 0.18f, Screen.width, 70), _bannerText, _title);
+            GUI.color = old;
+        }
+
+        void DrawLastSecondsCountdown()
+        {
+            if (game.Phase != RoundPhase.Hunting) return;
+            float t = game.TimeLeft;
+            if (t <= 0f || t > countdownThreshold) return;
+            var old = GUI.color;
+            GUI.color = new Color(1f, 0.3f, 0.3f, 0.35f + 0.65f * (t - Mathf.Floor(t)));
+            GUI.Label(new Rect(0, Screen.height * 0.25f, Screen.width, 130), Mathf.CeilToInt(t).ToString(), _huge);
+            GUI.color = old;
+        }
+
+        void DrawFeed()
+        {
+            float x = Screen.width - 370, y = 64;
+            for (int i = 0; i < _feed.Count; i++)
+            {
+                float a = Mathf.Clamp01(_feed[i].until - Time.time); // fade out in the last second
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, a);
+                GUI.Label(new Rect(x, y + i * 26, 360, 24), _feed[i].text, _feedStyle);
+                GUI.color = old;
+            }
+        }
+
+        void DrawDamageFlash()
+        {
+            float left = _damageFlashUntil - Time.time;
+            if (left <= 0f) return;
+            Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0.9f, 0.05f, 0.05f, 0.35f * Mathf.Clamp01(left / 0.4f)));
+        }
+
+        void DrawDamageText()
+        {
+            float left = _damageTextUntil - Time.time;
+            if (left <= 0f || string.IsNullOrEmpty(_damageText)) return;
+            float rise = (1f - left) * 40f;
+            var old = GUI.color;
+            GUI.color = new Color(1f, 0.35f, 0.35f, Mathf.Clamp01(left * 2f));
+            GUI.Label(new Rect(0, Screen.height * 0.55f - rise, Screen.width, 50), _damageText, _big);
+            GUI.color = old;
+        }
+
+        void DrawHitMarker()
+        {
+            if (Time.time > _hitMarkerUntil) return;
+            Vector2 c = new Vector2(Screen.width / 2f, Screen.height / 2f);
+            var matrix = GUI.matrix;
+            for (int i = 0; i < 4; i++)
+            {
+                GUI.matrix = matrix;
+                GUIUtility.RotateAroundPivot(45f + 90f * i, c);
+                Fill(new Rect(c.x - 1.5f, c.y - 20f, 3f, 9f), Color.white);
+            }
+            GUI.matrix = matrix;
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        string HunterHealth() => game.ActiveHunter != null ? game.ActiveHunter.Health.ToString("0") : "-";
+
+        string TimerColor()
+        {
+            float t = game.TimeLeft;
+            if (game.Phase != RoundPhase.Hunting) return "#FFFFFF";
+            if (t <= countdownThreshold) return Mathf.PingPong(Time.time * 2f, 1f) > 0.5f ? "#FF5050" : "#FFFFFF";
+            if (t <= lowTimeThreshold) return "#FFB347";
+            return "#FFFFFF";
+        }
+
+        static void Fill(Rect r, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        static string FormatTime(float t)
+        {
+            int s = Mathf.Max(0, Mathf.CeilToInt(t));
+            return $"{s / 60}:{s % 60:00}";
+        }
+    }
+}

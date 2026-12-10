@@ -98,7 +98,7 @@ namespace PropHunt.Ui
 
         void DrawMenu()
         {
-            float w = 560, h = 400;
+            float w = 560, h = 430;
             Rect r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             GUI.Box(r, "CONTROLS  (click a binding, then press the new key / button - Esc cancels)", _box);
 
@@ -109,8 +109,9 @@ namespace PropHunt.Ui
             InputAction_Row(r, 4, "Interact", input.InteractAction);
             InputAction_Row(r, 5, "Throw", input.ThrowAction);
             InputAction_Row(r, 6, "Walk toggle", input.WalkToggleAction);
+            InputAction_Row(r, 7, "Change prop", input.ChangePropAction);
 
-            float y = r.y + 50 + 7 * 34 + 10;
+            float y = r.y + 50 + 8 * 34 + 10;
             GUI.Label(new Rect(r.x + 15, y, 200, 24), $"Mouse sensitivity {input.mouseSensitivity:0.00}", _label);
             input.mouseSensitivity = GUI.HorizontalSlider(new Rect(r.x + 230, y + 8, 200, 20), input.mouseSensitivity, 0.02f, 0.5f);
             y += 30;
