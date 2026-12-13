@@ -51,8 +51,17 @@ namespace PropHunt.Hunt
             _tracer = ShotTracer.Create(transform, new Color(1f, 0.9f, 0.3f, 1f), new Color(1f, 0.5f, 0.1f, 0.4f));
         }
 
-        void OnEnable() => input.ThrowPressed += Fire;
-        void OnDisable() => input.ThrowPressed -= Fire;
+        void OnEnable()
+        {
+            input.ThrowPressed += Fire;
+            HuntRegistry.Register(this);
+        }
+
+        void OnDisable()
+        {
+            input.ThrowPressed -= Fire;
+            HuntRegistry.Unregister(this);
+        }
 
         // Remembered so that throwing a held object does not also fire a shot
         void LateUpdate() => _wasHolding = interactor != null && interactor.Held != null;
@@ -65,6 +74,7 @@ namespace PropHunt.Hunt
             if (interactor != null && interactor.Held != null) return;
             if (cameraTransform == null) return;
             _nextFire = Time.time + fireCooldown;
+            NoiseSystem.Emit(transform.position, 28f, true, gameObject);
 
             Vector3 origin = cameraTransform.position;
             Vector3 dir = cameraTransform.forward;

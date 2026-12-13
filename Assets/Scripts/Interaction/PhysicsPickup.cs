@@ -1,3 +1,4 @@
+using PropHunt.Hunt;
 using PropHunt.Net;
 using Unity.Netcode;
 using UnityEngine;
@@ -123,6 +124,13 @@ namespace PropHunt.Interaction
         {
             if (IsHeld || !SenderInRange(rpcParams, 4f)) return;
             _rb.linearVelocity = Vector3.ClampMagnitude(velocity, maxPushSpeed);
+        }
+
+        void OnCollisionEnter(Collision collision)
+        {
+            float impact = collision.relativeVelocity.magnitude;
+            if (impact < 3f) return;
+            NoiseSystem.Emit(transform.position, Mathf.Min(16f, impact * 2.5f), false, gameObject);
         }
 
         void FixedUpdate()

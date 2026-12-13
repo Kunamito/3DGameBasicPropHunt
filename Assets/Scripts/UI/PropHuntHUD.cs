@@ -42,6 +42,7 @@ namespace PropHunt.Ui
         // ---- tracking state
         bool _phaseInit;
         RoundPhase _lastPhase;
+        TauntAbility _taunt;
         int _lastAlive = -1;
         float _lastHealth = -1f;
         float _maxHealth;
@@ -195,7 +196,7 @@ namespace PropHunt.Ui
             if (game.PlayerIsHunter)
             {
                 // Blindfold: the hunter cannot see where the props go
-                Fill(new Rect(0, 0, w, h), new Color(0f, 0f, 0f, 0.97f));
+                Fill(new Rect(0, 0, w, h), Color.black);
                 GUI.Label(new Rect(0, h * 0.4f, w, 50), "Les props se cachent...", _big);
                 GUI.Label(new Rect(0, h * 0.4f + 50, w, 30), $"La chasse commence dans {t} s", _small);
                 return;
@@ -284,6 +285,7 @@ namespace PropHunt.Ui
                     string key = input.GetBindingLabel(input.ChangePropAction, pad);
                     GUI.Label(new Rect(r.x, r.yMax + 4, r.width, 24), $"[{key}] Changer d'objet", _small);
                 }
+                DrawTauntHint(r.yMax + 28, r);
                 return;
             }
 
@@ -292,6 +294,18 @@ namespace PropHunt.Ui
             Fill(bar, new Color(0f, 0f, 0f, 0.6f));
             Fill(new Rect(bar.x, bar.y, bar.width * disguise.IdleProgress, bar.height), new Color(0.4f, 0.9f, 0.4f, 0.9f));
             GUI.Label(new Rect(r.x, r.y + 4, r.width, 24), "Reste immobile pour te transformer...", _small);
+            DrawTauntHint(r.yMax + 4, r);
+        }
+
+        void DrawTauntHint(float y, Rect r)
+        {
+            if (_taunt == null && game.playerMovement != null) _taunt = game.playerMovement.GetComponent<TauntAbility>();
+            var input = game.playerInput;
+            if (_taunt == null || input == null) return;
+            bool pad = input.CurrentDevice == "Gamepad";
+            string key = input.GetBindingLabel(input.TauntAction, pad);
+            string text = _taunt.Ready ? $"[{key}] Taunt" : $"Taunt dans {_taunt.CooldownLeft:0.0} s";
+            GUI.Label(new Rect(r.x, y, r.width, 24), text, _small);
         }
 
         void DrawHealthBar()
