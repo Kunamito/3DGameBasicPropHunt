@@ -1,6 +1,7 @@
 using System;
 using PropHunt.Input;
 using PropHunt.Interaction;
+using PropHunt.Net;
 using PropHunt.Ui;
 using UnityEngine;
 
@@ -12,6 +13,8 @@ namespace PropHunt.Hunt
     /// Hitting a hider damages it; hitting a real prop costs the hunter some health.
     /// Disabled by the game manager when the player plays as a hider.
     /// </summary>
+    public enum ShotKind { Miss, Hider, Penalty }
+
     public class HunterController : MonoBehaviour, IHunter
     {
         public PlayerInputReader input;
@@ -51,13 +54,69 @@ namespace PropHunt.Hunt
             _tracer = ShotTracer.Create(transform, new Color(1f, 0.9f, 0.3f, 1f), new Color(1f, 0.5f, 0.1f, 0.4f));
         }
 
-        void OnEnable() => input.ThrowPressed += Fire;
-        void OnDisable() => input.ThrowPressed -= Fire;
+        void OnEnable()
+        {
+            input.ThrowPressed += Fire;
+            HuntRegistry.Register(this);
+        }
+
+        void OnDisable()
+        {
+            input.ThrowPressed -= Fire;
+            HuntRegistry.Unregister(this);
+        }
 
         // Remembered so that throwing a held object does not also fire a shot
         void LateUpdate() => _wasHolding = interactor != null && interactor.Held != null;
 
         public void ResetHunter() => Health = maxHealth;
+
+        public void SetHealth(float value)
+        {
+            float previous = Health;
+            Health = Mathf.Clamp(value, 0f, maxHealth);
+            if (Health <= 0f && previous > 0f) Died?.Invoke();
+        }
+
+        public void ShowShot(Vector3 end)
+        {
+            if (_tracer != null) _tracer.Show(transform.position + Vector3.up * 1.4f, end);
+        }
+
+        public void OnOnlineShotResult(byte kind)
+        {
+            if (kind == 1) PlayerDebugHUD.ShowMessage("Touché !", 1.2f);
+            else if (kind == 2) PlayerDebugHUD.ShowMessage("Prop éliminé !", 1.2f);
+            else if (kind == 3) PlayerDebugHUD.ShowMessage($"Ce n'était qu'un objet... -{wrongPropPenalty:0} PV", 1.2f);
+        }
+
+        public ShotKind CastShot(Vector3 origin, Vector3 dir, out Hider hider, out Vector3 end)
+        {
+            hider = null;
+            end = origin + dir * range;
+            var hits = Physics.RaycastAll(origin, dir, range, mask, QueryTriggerInteraction.Collide);
+            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var h in hits)
+            {
+                if (h.transform.IsChildOf(transform)) continue;
+
+                var target = h.collider.GetComponentInParent<Hider>();
+                if (target != null)
+                {
+                    if (!target.IsAlive) continue;
+                    end = h.point;
+                    hider = target;
+                    return ShotKind.Hider;
+                }
+
+                if (h.collider.isTrigger) continue;
+                end = h.point;
+                if (h.collider.GetComponentInParent<PropDecoy>() != null || h.collider.GetComponentInParent<PhysicsPickup>() != null)
+                    return ShotKind.Penalty;
+                return ShotKind.Miss;
+            }
+            return ShotKind.Miss;
+        }
 
         void Fire()
         {
@@ -65,34 +124,26 @@ namespace PropHunt.Hunt
             if (interactor != null && interactor.Held != null) return;
             if (cameraTransform == null) return;
             _nextFire = Time.time + fireCooldown;
+            NoiseSystem.Emit(transform.position, 28f, true, gameObject);
 
             Vector3 origin = cameraTransform.position;
             Vector3 dir = cameraTransform.forward;
-            Vector3 end = origin + dir * range;
 
-            var hits = Physics.RaycastAll(origin, dir, range, mask, QueryTriggerInteraction.Collide);
-            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-            foreach (var h in hits)
+            var net = PropHuntNetGame.Instance;
+            if (net != null && net.Active && NetworkPlayer.Local != null)
             {
-                if (h.transform.IsChildOf(transform)) continue;
-
-                var hider = h.collider.GetComponentInParent<Hider>();
-                if (hider != null)
-                {
-                    if (!hider.IsAlive) continue;
-                    end = h.point;
-                    hider.TakeDamage(damage);
-                    HitHider?.Invoke(hider);
-                    PlayerDebugHUD.ShowMessage(hider.IsAlive ? "Touché !" : "Prop éliminé !", 1.2f);
-                    break;
-                }
-
-                if (h.collider.isTrigger) continue; // water, trigger zones...
-                end = h.point;
-                if (h.collider.GetComponentInParent<PropDecoy>() != null || h.collider.GetComponentInParent<PhysicsPickup>() != null)
-                    ApplyPenalty();
-                break;
+                NetworkPlayer.Local.SendShot(origin, dir);
+                return;
             }
+
+            var kind = CastShot(origin, dir, out Hider hider, out Vector3 end);
+            if (kind == ShotKind.Hider)
+            {
+                hider.TakeDamage(damage);
+                HitHider?.Invoke(hider);
+                PlayerDebugHUD.ShowMessage(hider.IsAlive ? "Touché !" : "Prop éliminé !", 1.2f);
+            }
+            else if (kind == ShotKind.Penalty) ApplyPenalty();
 
             if (_tracer != null) _tracer.Show(transform.position + Vector3.up * 1.4f, end);
         }

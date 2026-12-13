@@ -28,6 +28,7 @@ namespace PropHunt.Input
         public InputAction WalkToggleAction { get; private set; }
         public InputAction MenuAction { get; private set; }
         public InputAction ChangePropAction { get; private set; }
+        public InputAction TauntAction { get; private set; }
 
         [Header("Look sensitivity")]
         public float mouseSensitivity = 0.12f;
@@ -48,6 +49,7 @@ namespace PropHunt.Input
         public event Action WalkTogglePressed;
         public event Action MenuPressed;
         public event Action ChangePropPressed;
+        public event Action TauntPressed;
 
         public string CurrentDevice { get; private set; } = "Keyboard&Mouse";
 
@@ -77,6 +79,7 @@ namespace PropHunt.Input
             WalkToggleAction = AddButton("WalkToggle", "<Keyboard>/capsLock", "<Gamepad>/leftShoulder");
             MenuAction = AddButton("Menu", "<Keyboard>/tab", "<Gamepad>/start");
             ChangePropAction = AddButton("ChangeProp", "<Keyboard>/f", "<Gamepad>/buttonNorth");
+            TauntAction = AddButton("Taunt", "<Keyboard>/t", "<Gamepad>/dpad/down");
 
             JumpAction.performed += _ => JumpPressed?.Invoke();
             JumpAction.canceled += _ => JumpReleased?.Invoke();
@@ -86,6 +89,7 @@ namespace PropHunt.Input
             WalkToggleAction.performed += _ => WalkTogglePressed?.Invoke();
             MenuAction.performed += _ => MenuPressed?.Invoke();
             ChangePropAction.performed += _ => ChangePropPressed?.Invoke();
+            TauntAction.performed += _ => TauntPressed?.Invoke();
 
             Map.actionTriggered += ctx => TrackDevice(ctx.control);
 

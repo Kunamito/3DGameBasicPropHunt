@@ -41,6 +41,8 @@ namespace PropHunt.Net
         NetworkManager _nm;
         GUIStyle _title, _label, _button, _field, _small;
 
+        public bool IsOnlineSession => _session != null || (!_isSolo && _nm != null && _nm.IsListening);
+
         public string SessionCode => _session != null ? _session.Code : (_isSolo ? "solo" : "");
 
         // ------------------------------------------------------------------ lifecycle

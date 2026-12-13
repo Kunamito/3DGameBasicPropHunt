@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using PropHunt.Hunt;
 using PropHunt.Interaction;
 using PropHunt.Net;
 using Unity.Netcode;
@@ -59,15 +60,15 @@ namespace PropHunt.NetEditor
 
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
             GameObject scenePlayer = GameObject.Find("Player");
-            if (prefab == null)
+            if (scenePlayer != null)
             {
-                if (scenePlayer == null)
-                {
-                    Debug.LogError("[PropHunt] No 'Player' object in " + GamePath + " and no " + PlayerPrefabPath + ".");
-                    return null;
-                }
                 ConfigurePlayer(scenePlayer);
                 prefab = PrefabUtility.SaveAsPrefabAsset(scenePlayer, PlayerPrefabPath);
+            }
+            else if (prefab == null)
+            {
+                Debug.LogError("[PropHunt] No 'Player' object in " + GamePath + " and no " + PlayerPrefabPath + ".");
+                return null;
             }
             // Players are spawned at runtime, one per connected client.
             if (scenePlayer != null) Object.DestroyImmediate(scenePlayer);
@@ -86,6 +87,14 @@ namespace PropHunt.NetEditor
                     nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
                     if (!go.TryGetComponent<NetworkRigidbody>(out _)) go.AddComponent<NetworkRigidbody>();
                 }
+            }
+
+            var gameManager = Object.FindAnyObjectByType<PropHuntGameManager>();
+            if (gameManager != null)
+            {
+                var managerObject = gameManager.gameObject;
+                if (!managerObject.TryGetComponent<NetworkObject>(out _)) managerObject.AddComponent<NetworkObject>();
+                if (!managerObject.TryGetComponent<PropHuntNetGame>(out _)) managerObject.AddComponent<PropHuntNetGame>();
             }
 
             if (Object.FindObjectsByType<PlayerSpawnPoint>().Length == 0)

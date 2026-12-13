@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PropHunt.Hunt;
+using PropHunt.Net;
 using UnityEngine;
 
 namespace PropHunt.Ui
@@ -42,6 +43,9 @@ namespace PropHunt.Ui
         // ---- tracking state
         bool _phaseInit;
         RoundPhase _lastPhase;
+        TauntAbility _taunt;
+        PropMorph _morph;
+        public static int CrosshairFrame = -10;
         int _lastAlive = -1;
         float _lastHealth = -1f;
         float _maxHealth;
@@ -148,7 +152,8 @@ namespace PropHunt.Ui
             switch (game.Phase)
             {
                 case RoundPhase.ChoosingRole:
-                    DrawRoleMenu();
+                    if (game.OnlineSession) DrawLobby();
+                    else DrawRoleMenu();
                     break;
                 case RoundPhase.Hiding:
                     DrawHiding();
@@ -171,6 +176,33 @@ namespace PropHunt.Ui
 
         // ------------------------------------------------------------------ screens
 
+        void DrawLobby()
+        {
+            float w = Screen.width, h = Screen.height;
+            float top = h * 0.08f;
+            Fill(new Rect(0, top, w, 200), new Color(0f, 0f, 0f, 0.55f));
+            GUI.Label(new Rect(0, top + 8, w, 50), "PROP HUNT", _title);
+            var mp = MultiplayerManager.Instance;
+            string code = mp != null ? mp.SessionCode : "";
+            int count = NetworkPlayer.All.Count;
+            GUI.Label(new Rect(0, top + 62, w, 28), $"Code de la partie : <b>{code}</b>   |   Joueurs : {count}", _small);
+            string hint;
+            if (!game.IsOnlineHost) hint = "En attente de l'hôte...";
+            else if (count < 2) hint = "En attente d'au moins 2 joueurs...";
+            else hint = "<b>[Entrée]</b> pour lancer la manche (le chasseur est tiré au sort)   -   [Tab] libère la souris";
+            GUI.Label(new Rect(0, top + 98, w, 30), hint, _small);
+            if (game.IsOnlineHost && count >= 2 && GUI.Button(new Rect(w / 2f - 130, top + 138, 260, 44), "Lancer la manche", _button))
+                game.Replay();
+        }
+
+        void DrawSpectatorBar()
+        {
+            float w = Screen.width, h = Screen.height;
+            Fill(new Rect(0, h - 120, w, 70), new Color(0f, 0f, 0f, 0.6f));
+            GUI.Label(new Rect(0, h - 115, w, 36), "<color=#FF7070>Tu observes la partie</color>", _big);
+            GUI.Label(new Rect(0, h - 80, w, 24), "[E] ou [Clic] : joueur suivant", _small);
+        }
+
         void DrawRoleMenu()
         {
             float w = Screen.width, h = Screen.height;
@@ -184,7 +216,7 @@ namespace PropHunt.Ui
                     "<size=26><b>CHASSEUR</b></size>\n\nTrouve et élimine les props cachés.\nAttention : tirer sur un vrai objet coûte de la vie.\n\n<color=#bbbbbb>[1] ou [X]</color>", _button))
                 game.ChooseRole(PlayerRole.Hunter);
             if (GUI.Button(new Rect(x + bw + gap, y, bw, bh),
-                    "<size=26><b>CACHÉ</b></size>\n\nReste immobile pour te transformer en objet et échappe au chasseur.\n\n<color=#bbbbbb>[2] ou [Y]</color>", _button))
+                    "<size=26><b>CACHÉ</b></size>\n\nTransforme-toi en l'objet que tu vises et échappe au chasseur.\n\n<color=#bbbbbb>[2] ou [Y]</color>", _button))
                 game.ChooseRole(PlayerRole.Hider);
         }
 
@@ -195,15 +227,21 @@ namespace PropHunt.Ui
             if (game.PlayerIsHunter)
             {
                 // Blindfold: the hunter cannot see where the props go
-                Fill(new Rect(0, 0, w, h), new Color(0f, 0f, 0f, 0.97f));
+                Fill(new Rect(0, 0, w, h), Color.black);
                 GUI.Label(new Rect(0, h * 0.4f, w, 50), "Les props se cachent...", _big);
                 GUI.Label(new Rect(0, h * 0.4f + 50, w, 30), $"La chasse commence dans {t} s", _small);
                 return;
             }
 
+            if (game.IsSpectating)
+            {
+                DrawSpectatorBar();
+                return;
+            }
+
             Fill(new Rect(0, 50, w, 80), new Color(0f, 0f, 0f, 0.5f));
             GUI.Label(new Rect(0, 55, w, 40), $"Cache-toi ! Le chasseur arrive dans {t} s", _big);
-            GUI.Label(new Rect(0, 95, w, 30), "Reste immobile pour te transformer en objet", _small);
+            GUI.Label(new Rect(0, 95, w, 30), "Vise un objet et transforme-toi, puis cache-toi", _small);
             DrawDisguiseStatus();
         }
 
@@ -251,7 +289,14 @@ namespace PropHunt.Ui
             float w = Screen.width, h = Screen.height;
             if (game.PlayerIsHunter)
             {
+                DrawCrosshair(false);
                 GUI.Label(new Rect(0, h - 60, w, 24), "[Clic gauche / RT] Tirer   -   attention : tirer sur un vrai objet coûte de la vie", _small);
+                return;
+            }
+
+            if (game.IsSpectating)
+            {
+                DrawSpectatorBar();
                 return;
             }
 
@@ -270,28 +315,63 @@ namespace PropHunt.Ui
         {
             var disguise = game.playerHider != null ? game.playerHider.Disguise : null;
             if (disguise == null) return;
-            float w = Screen.width, h = Screen.height;
-            Rect r = new Rect(w / 2f - 200, h - 110, 400, 50);
+            if (_morph == null && game.playerMovement != null) _morph = game.playerMovement.GetComponent<PropMorph>();
 
+            float w = Screen.width, h = Screen.height;
+            var input = game.playerInput;
+            bool pad = input != null && input.CurrentDevice == "Gamepad";
+            string key = input != null ? input.GetBindingLabel(input.ChangePropAction, pad) : "F";
+            Transform target = _morph != null ? _morph.Target : null;
+
+            DrawCrosshair(target != null);
+            if (target != null)
+                GUI.Label(new Rect(0, h / 2f + 34, w, 28), $"<color=#7CFC7C>[{key}]</color> Devenir : <b>{_morph.TargetName}</b>", _small);
+
+            Rect r = new Rect(w / 2f - 200, h - 110, 400, 50);
             if (disguise.IsDisguised)
             {
                 string name = disguise.CurrentProp != null ? disguise.CurrentProp.displayName : "objet";
-                GUI.Box(r, $"Tu es : <b>{name}</b>  -  ne bouge plus !", _panel);
-                var input = game.playerInput;
-                if (input != null)
-                {
-                    bool pad = input.CurrentDevice == "Gamepad";
-                    string key = input.GetBindingLabel(input.ChangePropAction, pad);
-                    GUI.Label(new Rect(r.x, r.yMax + 4, r.width, 24), $"[{key}] Changer d'objet", _small);
-                }
+                GUI.Box(r, $"Tu es : <b>{name}</b>", _panel);
+                GUI.Label(new Rect(r.x, r.yMax + 4, r.width, 24), $"[{key}] sur un autre objet pour changer", _small);
+                DrawTauntHint(r.yMax + 28, r);
                 return;
             }
 
-            GUI.Box(r, "", _panel);
-            Rect bar = new Rect(r.x + 10, r.y + 30, r.width - 20, 10);
-            Fill(bar, new Color(0f, 0f, 0f, 0.6f));
-            Fill(new Rect(bar.x, bar.y, bar.width * disguise.IdleProgress, bar.height), new Color(0.4f, 0.9f, 0.4f, 0.9f));
-            GUI.Label(new Rect(r.x, r.y + 4, r.width, 24), "Reste immobile pour te transformer...", _small);
+            GUI.Box(r, $"Vise un objet et appuie sur <b>[{key}]</b> pour te transformer", _panel);
+            DrawTauntHint(r.yMax + 4, r);
+        }
+
+        void DrawCrosshair(bool highlight)
+        {
+            CrosshairFrame = Time.frameCount;
+            float cx = Screen.width / 2f, cy = Screen.height / 2f;
+            Color color = highlight ? new Color(0.45f, 1f, 0.45f, 1f) : new Color(1f, 1f, 1f, 0.9f);
+            Color shadow = new Color(0f, 0f, 0f, 0.6f);
+            float gap = highlight ? 5f : 4f, len = highlight ? 12f : 9f, th = 2f;
+
+            Fill(new Rect(cx - th, cy - th, th * 2f + 1f, th * 2f + 1f), shadow);
+            Fill(new Rect(cx - 0.5f, cy - 0.5f, 2f, 2f), color);
+            for (int i = 0; i < 4; i++)
+            {
+                float dx = i == 0 ? -1 : i == 1 ? 1 : 0;
+                float dy = i == 2 ? -1 : i == 3 ? 1 : 0;
+                Rect line = dx != 0
+                    ? new Rect(dx < 0 ? cx - gap - len : cx + gap, cy - th / 2f, len, th)
+                    : new Rect(cx - th / 2f, dy < 0 ? cy - gap - len : cy + gap, th, len);
+                Fill(new Rect(line.x - 1, line.y - 1, line.width + 2, line.height + 2), shadow);
+                Fill(line, color);
+            }
+        }
+
+        void DrawTauntHint(float y, Rect r)
+        {
+            if (_taunt == null && game.playerMovement != null) _taunt = game.playerMovement.GetComponent<TauntAbility>();
+            var input = game.playerInput;
+            if (_taunt == null || input == null) return;
+            bool pad = input.CurrentDevice == "Gamepad";
+            string key = input.GetBindingLabel(input.TauntAction, pad);
+            string text = _taunt.Ready ? $"[{key}] Taunt" : $"Taunt dans {_taunt.CooldownLeft:0.0} s";
+            GUI.Label(new Rect(r.x, y, r.width, 24), text, _small);
         }
 
         void DrawHealthBar()
@@ -323,6 +403,15 @@ namespace PropHunt.Ui
                 $"<color=#bbbbbb>Props trouvés : {found}/{game.HidersTotal}   |   Temps restant : {FormatTime(game.TimeLeft)}</color>", _small);
 
             float bw = 230, gap = 30, bx = (w - bw * 2 - gap) / 2f;
+            if (game.OnlineSession)
+            {
+                if (game.IsOnlineHost)
+                {
+                    if (GUI.Button(new Rect((w - bw) / 2f, y + 120, bw, 50), "Nouvelle manche  <color=#bbbbbb>[E]</color>", _button)) game.Replay();
+                }
+                else GUI.Label(new Rect(0, y + 132, w, 30), "En attente de l'hôte...", _small);
+                return;
+            }
             if (GUI.Button(new Rect(bx, y + 120, bw, 50), "Rejouer  <color=#bbbbbb>[E]</color>", _button)) game.Replay();
             if (GUI.Button(new Rect(bx + bw + gap, y + 120, bw, 50), "Changer de rôle  <color=#bbbbbb>[R]</color>", _button)) game.OpenRoleMenu();
         }

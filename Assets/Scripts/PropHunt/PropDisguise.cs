@@ -1,4 +1,5 @@
 using System;
+using PropHunt.Player;
 using UnityEngine;
 
 namespace PropHunt.Hunt
@@ -23,6 +24,8 @@ namespace PropHunt.Hunt
         public float moveThreshold = 0.15f;
         [Tooltip("Turned off by the game manager when disguising is not allowed")]
         public bool allowDisguise = true;
+        public bool externallyDriven;
+        public bool manualMode;
         [Tooltip("Minimum time between two prop changes (ChangeProp)")]
         public float changeCooldown = 0.5f;
 
@@ -34,6 +37,7 @@ namespace PropHunt.Hunt
 
         public bool IsDisguised => _disguise != null;
         public PropEntry CurrentProp { get; private set; }
+        public string MorphPath { get; private set; }
         /// <summary>0..1 progress towards the transformation (1 while disguised).</summary>
         public float IdleProgress => IsDisguised ? 1f : Mathf.Clamp01(_stillTimer / Mathf.Max(0.01f, idleDelay));
         /// <summary>Time.time of the last ChangeProp (lets an AI hunter notice a prop changing in front of it).</summary>
@@ -45,6 +49,8 @@ namespace PropHunt.Hunt
 
         Renderer[] _humanRenderers;
         GameObject _disguise;
+        PlayerController _pc;
+        bool _bodyOverridden;
         PropEntry _lastProp;
         Vector3 _lastPos;
         float _stillTimer;
@@ -54,12 +60,19 @@ namespace PropHunt.Hunt
             Transform root = humanVisual != null ? humanVisual : transform;
             _humanRenderers = root.GetComponentsInChildren<Renderer>(true);
             _lastPos = transform.position;
+            _pc = GetComponent<PlayerController>();
         }
 
         void OnDisable() => Reveal();
 
         void Update()
         {
+            if (externallyDriven) return;
+            if (manualMode)
+            {
+                if (IsDisguised && !allowDisguise) Reveal();
+                return;
+            }
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
@@ -95,8 +108,10 @@ namespace PropHunt.Hunt
             if (entry == null || entry.prefab == null) return;
 
             if (_disguise != null) Destroy(_disguise);
+            ReleaseBody();
             _disguise = BuildVisual(entry.prefab);
             _lastProp = CurrentProp = entry;
+            MorphPath = null;
 
             SetHumanVisible(false);
             if (bodyCollider != null && bodyCollider is not CharacterController) bodyCollider.enabled = false;
@@ -123,11 +138,118 @@ namespace PropHunt.Hunt
             Destroy(_disguise);
             _disguise = null;
             CurrentProp = null;
+            MorphPath = null;
+            ReleaseBody();
 
             SetHumanVisible(true);
             if (bodyCollider != null) bodyCollider.enabled = true;
             Revealed?.Invoke();
         }
+
+        public bool DisguiseAsScene(Transform source, string path)
+        {
+            if (source == null) return false;
+            var visual = BuildSceneVisual(source, out Bounds worldBounds);
+            if (visual == null) return false;
+
+            if (_disguise != null) Destroy(_disguise);
+            _disguise = visual;
+            CurrentProp = new PropEntry { displayName = PropMorph.CleanName(source.name) };
+            MorphPath = path;
+            LastChangeTime = Time.time;
+
+            SetHumanVisible(false);
+            if (bodyCollider != null && bodyCollider is not CharacterController) bodyCollider.enabled = false;
+            FitBody(worldBounds);
+            Disguised?.Invoke(CurrentProp);
+            return true;
+        }
+
+        void FitBody(Bounds worldBounds)
+        {
+            ReleaseBody();
+            if (_pc == null || externallyDriven) return;
+            float radius = 0.5f * Mathf.Sqrt(Mathf.Max(0.0001f, worldBounds.size.x * worldBounds.size.z));
+            _pc.SetBodyOverride(worldBounds.size.y, radius);
+            _bodyOverridden = true;
+        }
+
+        void ReleaseBody()
+        {
+            if (!_bodyOverridden) return;
+            _bodyOverridden = false;
+            if (_pc != null) _pc.ClearBodyOverride();
+        }
+
+        GameObject BuildSceneVisual(Transform src, out Bounds worldBounds)
+        {
+            worldBounds = default;
+            Vector3 sourceScale = src.lossyScale;
+            Vector3 parentScale = transform.lossyScale;
+
+            var go = new GameObject("Disguise (" + src.name + ")");
+            var root = go.transform;
+            root.SetParent(transform, false);
+            root.localScale = Div(sourceScale, parentScale);
+            root.localRotation = Quaternion.Inverse(Quaternion.Euler(0f, src.eulerAngles.y, 0f)) * src.rotation;
+            root.localPosition = Vector3.zero;
+
+            int count = 0;
+            foreach (var filter in src.GetComponentsInChildren<MeshFilter>(false))
+            {
+                var renderer = filter.GetComponent<MeshRenderer>();
+                if (renderer == null || !renderer.enabled || filter.sharedMesh == null) continue;
+
+                var part = new GameObject(filter.name);
+                var pt = part.transform;
+                pt.SetParent(root, false);
+                pt.localPosition = src.InverseTransformPoint(filter.transform.position);
+                pt.localRotation = Quaternion.Inverse(src.rotation) * filter.transform.rotation;
+                pt.localScale = Div(filter.transform.lossyScale, sourceScale);
+
+                part.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var copy = part.AddComponent<MeshRenderer>();
+                copy.sharedMaterials = renderer.sharedMaterials;
+                copy.shadowCastingMode = renderer.shadowCastingMode;
+                copy.receiveShadows = renderer.receiveShadows;
+                count++;
+            }
+
+            if (count == 0 || !TryGetLocalBounds(root, out Bounds b))
+            {
+                Destroy(go);
+                return null;
+            }
+
+            float minY = float.MaxValue, maxY = float.MinValue;
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = b.center + Vector3.Scale(b.extents,
+                    new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 w = root.TransformPoint(corner);
+                minX = Mathf.Min(minX, w.x); maxX = Mathf.Max(maxX, w.x);
+                minY = Mathf.Min(minY, w.y); maxY = Mathf.Max(maxY, w.y);
+                minZ = Mathf.Min(minZ, w.z); maxZ = Mathf.Max(maxZ, w.z);
+            }
+
+            Vector3 pivot = transform.position;
+            root.position += new Vector3(pivot.x - (minX + maxX) * 0.5f, pivot.y - minY, pivot.z - (minZ + maxZ) * 0.5f);
+
+            var box = go.AddComponent<BoxCollider>();
+            box.center = b.center;
+            box.size = b.size;
+            box.isTrigger = GetComponent<CharacterController>() != null;
+
+            worldBounds = new Bounds(
+                new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f),
+                new Vector3(maxX - minX, maxY - minY, maxZ - minZ));
+            return go;
+        }
+
+        static Vector3 Div(Vector3 a, Vector3 b) => new Vector3(Safe(a.x, b.x), Safe(a.y, b.y), Safe(a.z, b.z));
+
+        static float Safe(float a, float b) => Mathf.Abs(b) < 0.0001f ? a : a / b;
 
         void SetHumanVisible(bool visible)
         {

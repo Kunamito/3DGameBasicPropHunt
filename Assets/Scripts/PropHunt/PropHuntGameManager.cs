@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using PropHunt.Input;
 using PropHunt.Interaction;
+using PropHunt.Net;
 using PropHunt.Player;
 using PropHunt.Ui;
 using Unity.AI.Navigation;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -40,6 +42,8 @@ namespace PropHunt.Hunt
         [Header("AI")]
         [Tooltip("AI hunter, used when the player is a hider")]
         public HunterBot hunterBot;
+        [Tooltip("Number of AI hunters (the scene hunter is cloned at startup)")]
+        public int hunterBotCount = 2;
         [Tooltip("AI hiders. Filled automatically with every Hider of the scene (except the player) when empty")]
         public List<Hider> hiders = new();
 
@@ -57,35 +61,43 @@ namespace PropHunt.Hunt
         public PlayerRole Role { get; private set; }
         public bool PlayerIsHunter => Role == PlayerRole.Hunter;
         // Unity "fake null" objects must not leak through the interface: compare with Unity's == first
-        public IHunter ActiveHunter => PlayerIsHunter
-            ? (playerHunter != null ? playerHunter : null)
-            : (hunterBot != null ? hunterBot : null);
+        public IHunter ActiveHunter => OnlineSession
+            ? _onlineHunter
+            : PlayerIsHunter
+                ? (playerHunter != null ? playerHunter : null)
+                : (hunterBot != null ? hunterBot : null);
         public RoundPhase Phase { get; private set; }
         public float TimeLeft { get; private set; }
         public int HidersAlive { get; private set; }
-        public int HidersTotal => _activeHiders.Count;
+        public int HidersTotal => OnlineSession ? _onlineTotal : _activeHiders.Count;
+        public bool OnlineSession => MultiplayerManager.Instance != null && MultiplayerManager.Instance.IsOnlineSession;
+        public bool IsOnlineHost => OnlineSession && NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+        public bool IsSpectating { get; private set; }
         public bool HunterWon { get; private set; }
         public bool PlayerWon => PlayerIsHunter ? HunterWon : !HunterWon;
         public string ResultMessage { get; private set; }
 
         readonly List<Hider> _activeHiders = new();
+        IHunter _onlineHunter;
+        int _onlineTotal;
+        (RoundPhase, byte, bool) _onlineSignature = (RoundPhase.Over, 255, false);
+        NetworkPlayer _spectateTarget;
+        readonly List<HunterBot> _hunterBots = new();
         readonly Dictionary<Component, Pose> _spawns = new();
 
         void Awake()
         {
             Instance = this;
+            if (cameraRig == null) cameraRig = FindAnyObjectByType<ThirdPersonCamera>();
+
+            if (OnlineSession)
+            {
+                DisableBots();
+                return;
+            }
 
             if (playerMovement == null) playerMovement = FindAnyObjectByType<PlayerController>();
-            if (playerMovement != null)
-            {
-                var p = playerMovement.gameObject;
-                if (playerInput == null) playerInput = p.GetComponent<PlayerInputReader>();
-                if (playerInteractor == null) playerInteractor = p.GetComponent<PlayerInteractor>();
-                if (playerHunter == null) playerHunter = p.GetComponent<HunterController>();
-                if (playerHider == null) playerHider = p.GetComponent<Hider>();
-                _spawns[playerMovement] = new Pose(p.transform.position, p.transform.rotation);
-            }
-            if (cameraRig == null) cameraRig = FindAnyObjectByType<ThirdPersonCamera>();
+            if (playerMovement != null) BindPlayerObject(playerMovement.gameObject);
             if (hunterBot == null) hunterBot = FindAnyObjectByType<HunterBot>(FindObjectsInactive.Include);
 
             if (hiders.Count == 0)
@@ -97,44 +109,112 @@ namespace PropHunt.Hunt
                 _spawns[h] = new Pose(h.transform.position, h.transform.rotation);
                 h.Eliminated += OnHiderEliminated;
             }
+            if (hunterBot != null)
+            {
+                _hunterBots.Add(hunterBot);
+                for (int i = 1; i < hunterBotCount; i++)
+                {
+                    var t = hunterBot.transform;
+                    var clone = Instantiate(hunterBot, t.position + t.right * (2f * i), t.rotation, t.parent);
+                    clone.name = hunterBot.name + " " + (i + 1);
+                    _hunterBots.Add(clone);
+                }
+                foreach (var bot in _hunterBots)
+                {
+                    _spawns[bot] = new Pose(bot.transform.position, bot.transform.rotation);
+                    bot.Died += OnBotHunterDied;
+                }
+            }
+
+            if (bakeNavMeshOnStart && navSurface != null) BakeNavMesh();
+        }
+
+        void BindPlayerObject(GameObject p)
+        {
+            playerMovement = p.GetComponent<PlayerController>();
+            playerInput = p.GetComponent<PlayerInputReader>();
+            playerInteractor = p.GetComponent<PlayerInteractor>();
+            playerHunter = p.GetComponent<HunterController>();
+            playerHider = p.GetComponent<Hider>();
+            if (playerMovement != null) _spawns[playerMovement] = new Pose(p.transform.position, p.transform.rotation);
+            if (p.GetComponent<NoiseEmitter>() == null) p.AddComponent<NoiseEmitter>();
+            if (p.GetComponent<TauntAbility>() == null) p.AddComponent<TauntAbility>();
+            if (p.GetComponent<PropMorph>() == null) p.AddComponent<PropMorph>();
+            var playerDisguise = p.GetComponent<PropDisguise>();
+            if (playerDisguise != null) playerDisguise.manualMode = true;
+
             if (playerHider != null)
             {
                 playerHider.Eliminated += OnHiderEliminated;
                 playerHider.Damaged += OnPlayerHiderDamaged;
             }
             if (playerHunter != null) playerHunter.Died += OnHunterDied;
-            if (playerInput != null) playerInput.ChangePropPressed += OnChangePropPressed;
-            if (hunterBot != null)
-            {
-                _spawns[hunterBot] = new Pose(hunterBot.transform.position, hunterBot.transform.rotation);
-                hunterBot.Died += OnHunterDied;
-            }
-
-            if (bakeNavMeshOnStart && navSurface != null) navSurface.BuildNavMesh();
         }
 
-        void OnDestroy()
+        void UnbindPlayerObject()
         {
-            if (Instance == this) Instance = null;
-            foreach (var h in hiders) if (h != null) h.Eliminated -= OnHiderEliminated;
             if (playerHider != null)
             {
                 playerHider.Eliminated -= OnHiderEliminated;
                 playerHider.Damaged -= OnPlayerHiderDamaged;
             }
             if (playerHunter != null) playerHunter.Died -= OnHunterDied;
-            if (playerInput != null) playerInput.ChangePropPressed -= OnChangePropPressed;
-            if (hunterBot != null) hunterBot.Died -= OnHunterDied;
+        }
+
+        public void BindLocalPlayer(GameObject p)
+        {
+            if (p == null) return;
+            if (playerMovement != null && playerMovement.gameObject == p) return;
+            UnbindPlayerObject();
+            BindPlayerObject(p);
+            if (cameraRig == null) cameraRig = FindAnyObjectByType<ThirdPersonCamera>();
+            hiders.RemoveAll(h => h == null || h == playerHider);
+            if (!OnlineSession && Phase == RoundPhase.ChoosingRole) SetPlayerFrozen(true);
+        }
+
+        void DisableBots()
+        {
+            foreach (var bot in FindObjectsByType<HiderBot>(FindObjectsInactive.Include)) bot.gameObject.SetActive(false);
+            foreach (var bot in FindObjectsByType<HunterBot>(FindObjectsInactive.Include)) bot.gameObject.SetActive(false);
+        }
+
+        void BakeNavMesh()
+        {
+            var disabled = new List<Collider>();
+            foreach (var door in FindObjectsByType<Door>(FindObjectsInactive.Include))
+                foreach (var c in door.GetComponentsInChildren<Collider>())
+                    if (c.enabled)
+                    {
+                        c.enabled = false;
+                        disabled.Add(c);
+                    }
+            navSurface.BuildNavMesh();
+            foreach (var c in disabled) c.enabled = true;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            foreach (var h in hiders) if (h != null) h.Eliminated -= OnHiderEliminated;
+            UnbindPlayerObject();
+            foreach (var bot in _hunterBots) if (bot != null) bot.Died -= OnBotHunterDied;
         }
 
         void Start()
         {
+            if (OnlineSession) return;
             if (showRoleMenu) OpenRoleMenu();
             else ChooseRole(defaultRole);
         }
 
         void Update()
         {
+            if (OnlineSession)
+            {
+                UpdateOnline();
+                return;
+            }
+
             switch (Phase)
             {
                 case RoundPhase.ChoosingRole:
@@ -161,11 +241,12 @@ namespace PropHunt.Hunt
 
         public void OpenRoleMenu()
         {
+            if (OnlineSession) return;
             Phase = RoundPhase.ChoosingRole;
             ResultMessage = null;
             SetPlayerFrozen(true);
             if (playerHunter != null) playerHunter.CanShoot = false;
-            if (hunterBot != null && hunterBot.isActiveAndEnabled) hunterBot.Stop();
+            StopHunterBots();
             foreach (var h in hiders)
             {
                 if (h == null) continue;
@@ -178,13 +259,22 @@ namespace PropHunt.Hunt
 
         public void ChooseRole(PlayerRole role)
         {
+            if (OnlineSession) return;
             Role = role;
             ApplyRole();
             StartRound();
         }
 
         /// <summary>Plays another round with the same role.</summary>
-        public void Replay() => StartRound();
+        public void Replay()
+        {
+            if (OnlineSession)
+            {
+                if (PropHuntNetGame.Instance != null) PropHuntNetGame.Instance.RequestStartRound();
+                return;
+            }
+            StartRound();
+        }
 
         void ApplyRole()
         {
@@ -195,7 +285,7 @@ namespace PropHunt.Hunt
                 playerHider.enabled = !hunterMode;
                 if (playerHider.Disguise != null) playerHider.Disguise.enabled = !hunterMode;
             }
-            if (hunterBot != null) hunterBot.gameObject.SetActive(!hunterMode);
+            foreach (var bot in _hunterBots) if (bot != null) bot.gameObject.SetActive(!hunterMode);
 
             _activeHiders.Clear();
             foreach (var h in hiders) if (h != null) _activeHiders.Add(h);
@@ -226,10 +316,12 @@ namespace PropHunt.Hunt
             else
             {
                 SetPlayerFrozen(false);
-                if (hunterBot != null)
+                HunterIntel.Clear();
+                foreach (var bot in _hunterBots)
                 {
-                    Pose p = _spawns[hunterBot];
-                    hunterBot.BeginRound(p.position, p.rotation, transform.position, _activeHiders);
+                    if (bot == null) continue;
+                    Pose p = _spawns[bot];
+                    bot.BeginRound(p.position, p.rotation, transform.position, _activeHiders);
                 }
             }
 
@@ -250,7 +342,7 @@ namespace PropHunt.Hunt
                     h.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
             }
 
-            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "Les props se cachent..." : "Cache-toi ! Reste immobile pour te transformer.", 2.5f);
+            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "Les props se cachent..." : "Cache-toi ! Vise un objet et transforme-toi.", 2.5f);
         }
 
         void BeginHunt()
@@ -259,7 +351,9 @@ namespace PropHunt.Hunt
             TimeLeft = huntDuration;
             SetPlayerFrozen(false);
             if (ActiveHunter != null) ActiveHunter.CanShoot = true;
-            if (!PlayerIsHunter && hunterBot != null) hunterBot.Activate();
+            if (!PlayerIsHunter)
+                foreach (var bot in _hunterBots)
+                    if (bot != null && bot.isActiveAndEnabled) bot.Activate();
             PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "À toi de jouer : trouve les props !" : "Le chasseur arrive... ne bouge plus !", 2.5f);
         }
 
@@ -271,7 +365,7 @@ namespace PropHunt.Hunt
             HunterWon = hunterWon;
             ResultMessage = message;
             if (ActiveHunter != null) ActiveHunter.CanShoot = false;
-            if (hunterBot != null && hunterBot.isActiveAndEnabled) hunterBot.Stop();
+            StopHunterBots();
             foreach (var h in hiders)
                 if (h != null && h.TryGetComponent(out HiderBot bot) && bot.isActiveAndEnabled) bot.StopMoving();
             SetCursorLocked(false);
@@ -279,6 +373,7 @@ namespace PropHunt.Hunt
 
         void OnHiderEliminated(Hider hider)
         {
+            if (OnlineSession) return;
             if (hider == playerHider)
             {
                 // Keep the player in the scene (the camera follows it), the round is lost
@@ -298,30 +393,135 @@ namespace PropHunt.Hunt
         }
 
         /// <summary>Player as a hider, already disguised: switch to another prop of the list.</summary>
-        void OnChangePropPressed()
-        {
-            if (PlayerIsHunter || playerHider == null || !playerHider.IsAlive) return;
-            if (Phase != RoundPhase.Hiding && Phase != RoundPhase.Hunting) return;
-            var disguise = playerHider.Disguise;
-            if (disguise == null || !disguise.enabled) return;
-
-            if (!disguise.IsDisguised)
-                PlayerDebugHUD.ShowMessage("Transforme-toi d'abord (reste immobile)", 1.5f);
-            else if (disguise.ChangeProp())
-                PlayerDebugHUD.ShowMessage($"Tu es maintenant : {disguise.CurrentProp.displayName}", 1.2f);
-        }
-
         void OnPlayerHiderDamaged(Hider hider, float amount)
         {
             if (hider.IsAlive) PlayerDebugHUD.ShowMessage($"Le chasseur t'a touché ! ({hider.Health:0} PV)", 1.5f);
         }
 
+        void StopHunterBots()
+        {
+            foreach (var bot in _hunterBots)
+                if (bot != null && bot.isActiveAndEnabled) bot.Stop();
+        }
+
+        void OnBotHunterDied()
+        {
+            if (Phase != RoundPhase.Hunting) return;
+            foreach (var bot in _hunterBots)
+                if (bot != null && bot.gameObject.activeSelf && bot.IsAlive) return;
+            EndRound(false, "Les chasseurs se sont épuisés à tirer sur des objets ! Les props gagnent.");
+        }
+
         void OnHunterDied()
         {
+            if (OnlineSession) return;
             if (Phase != RoundPhase.Hunting) return;
             EndRound(false, PlayerIsHunter
                 ? "Tu as perdu toute ta vie. Les props ont gagné."
                 : "Le chasseur s'est épuisé à tirer sur des objets ! Les props gagnent.");
+        }
+
+        // ------------------------------------------------------------------ online
+
+        public void SetOnlineState(RoundPhase phase, float timeLeft, int alive, int total, IHunter hunter,
+            PlayerRole role, bool spectating, bool hunterWon, string message)
+        {
+            Phase = phase;
+            TimeLeft = timeLeft;
+            HidersAlive = alive;
+            _onlineTotal = total;
+            _onlineHunter = hunter;
+            Role = role;
+            IsSpectating = spectating;
+            HunterWon = hunterWon;
+            ResultMessage = message;
+        }
+
+        void UpdateOnline()
+        {
+            var local = NetworkPlayer.Local;
+            if (local == null || playerMovement == null) return;
+
+            var signature = (Phase, local.Role, local.IsAliveFlag);
+            if (signature != _onlineSignature)
+            {
+                _onlineSignature = signature;
+                ApplyOnlineLocalState(local);
+            }
+
+            if (IsSpectating) UpdateSpectate();
+
+            if (Phase == RoundPhase.ChoosingRole)
+            {
+                if (IsOnlineHost && (Pressed(Key.Enter, Key.NumpadEnter) || PadPressed(g => g.startButton))) Replay();
+            }
+            else if (Phase == RoundPhase.Over)
+            {
+                KeepCursorFree();
+                if (IsOnlineHost && playerInput != null && playerInput.InteractAction.WasPressedThisFrame()) Replay();
+            }
+        }
+
+        void ApplyOnlineLocalState(NetworkPlayer local)
+        {
+            bool hunter = local.Role == NetworkPlayer.RoleHunter;
+            bool hider = local.Role == NetworkPlayer.RoleHider;
+            bool alive = local.IsAliveFlag;
+            RoundPhase phase = Phase;
+
+            bool canAct = !IsSpectating &&
+                          (phase == RoundPhase.ChoosingRole || phase == RoundPhase.Hunting || (phase == RoundPhase.Hiding && !hunter));
+            SetPlayerFrozen(!canAct);
+
+            if (playerHunter != null)
+            {
+                playerHunter.enabled = hunter && alive;
+                playerHunter.CanShoot = hunter && alive && phase == RoundPhase.Hunting;
+            }
+            if (playerHider != null)
+            {
+                playerHider.enabled = !hunter;
+                var disguise = playerHider.Disguise;
+                if (disguise != null)
+                {
+                    bool active = hider && alive && (phase == RoundPhase.Hiding || phase == RoundPhase.Hunting);
+                    disguise.enabled = active;
+                    disguise.allowDisguise = active;
+                    if (phase == RoundPhase.Hiding) disguise.ResetState();
+                }
+            }
+
+            SetCursorLocked(phase != RoundPhase.Over);
+            if (IsSpectating) _spectateTarget = null;
+            else local.RebindCamera();
+
+            if (phase == RoundPhase.Hiding)
+                PlayerDebugHUD.ShowMessage(hunter ? "Les props se cachent..." : "Cache-toi ! Vise un objet et transforme-toi.", 2.5f);
+            else if (phase == RoundPhase.Hunting)
+                PlayerDebugHUD.ShowMessage(hunter ? "À toi de jouer : trouve les props !" : "Le chasseur arrive... ne bouge plus !", 2.5f);
+        }
+
+        void UpdateSpectate()
+        {
+            if (cameraRig == null || playerInput == null) return;
+
+            bool next = playerInput.InteractAction.WasPressedThisFrame() || playerInput.ThrowAction.WasPressedThisFrame();
+            if (_spectateTarget != null && _spectateTarget.IsAliveFlag && !next) return;
+
+            var target = NextSpectateTarget(_spectateTarget);
+            if (target == null || target == _spectateTarget) return;
+            _spectateTarget = target;
+            cameraRig.SetTarget(target.transform, playerInput);
+        }
+
+        static NetworkPlayer NextSpectateTarget(NetworkPlayer current)
+        {
+            var candidates = new List<NetworkPlayer>();
+            foreach (var p in NetworkPlayer.All)
+                if (p != null && !p.IsOwner && p.IsAliveFlag) candidates.Add(p);
+            if (candidates.Count == 0) return null;
+            int index = current != null ? candidates.IndexOf(current) : -1;
+            return candidates[(index + 1) % candidates.Count];
         }
 
         // ------------------------------------------------------------------ helpers

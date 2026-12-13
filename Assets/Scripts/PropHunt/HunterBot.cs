@@ -1,42 +1,48 @@
 using System;
 using System.Collections.Generic;
+using PropHunt.Interaction;
 using UnityEngine;
 using UnityEngine.AI;
 using Random = UnityEngine.Random;
 
 namespace PropHunt.Hunt
 {
-    /// <summary>
-    /// AI seeker used when the player plays as a hider.
-    ///  - Patrol  : wanders between props and random points of the level.
-    ///  - Inspect : walks up to a visible prop it has not checked yet, looks at it, then decides to shoot or not
-    ///              (more likely if it really is a hider: the AI "finds it suspicious").
-    ///  - Chase   : a hider seen moving (not disguised) is chased and shot at.
-    /// Like the player, it loses health when it shoots a real prop.
-    /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class HunterBot : MonoBehaviour, IHunter
+    public partial class HunterBot : MonoBehaviour, IHunter
     {
-        enum State { Idle, Patrol, Inspect, Chase }
+        public static readonly List<HunterBot> All = new();
 
         [Header("Health")]
         public float maxHealth = 100f;
         public float wrongPropPenalty = 10f;
+        [Range(0f, 1f)] public float cautiousHealthRatio = 0.4f;
+        [Range(0f, 1f)] public float cautiousSuspectMultiplier = 0.5f;
 
         [Header("Senses")]
         public float viewRange = 18f;
         public float viewAngle = 140f;
         public float eyeHeight = 1.6f;
         public float scanInterval = 0.3f;
-        [Tooltip("Time a hider can stay out of sight before the bot gives up the chase")]
         public float loseTargetTime = 3f;
-        [Tooltip("A prop that changed shape less than this many seconds ago is spotted if in view")]
         public float noticeChangeTime = 0.6f;
+        public float closeGain = 1.4f;
+        public float farGain = 0.35f;
+        public float alertDecay = 0.12f;
+        [Range(0f, 1f)] public float investigateThreshold = 0.35f;
+        public bool hearingEnabled = true;
 
         [Header("Weapon")]
         public float damage = 50f;
         public float fireCooldown = 0.9f;
-        [Range(0f, 1f)] public float hitChance = 0.65f;
+        [Range(0f, 1f)] public float hitChanceNear = 0.85f;
+        [Range(0f, 1f)] public float hitChanceFar = 0.35f;
+        public float shotNoiseRadius = 28f;
+
+        [Header("Combat")]
+        public float engageDistance = 15f;
+        public float rushDistance = 11f;
+        public float strafeDistance = 5f;
+        public float flankDistance = 5f;
 
         [Header("Prop guessing")]
         public float inspectDistance = 2.5f;
@@ -44,108 +50,181 @@ namespace PropHunt.Hunt
         [Range(0f, 1f)] public float suspectHiderChance = 0.5f;
         [Range(0f, 1f)] public float suspectDecoyChance = 0.15f;
 
-        [Header("Patrol")]
+        [Header("Patrol and search")]
         public float patrolRadius = 30f;
         public float patrolSpeed = 3.5f;
         public float chaseSpeed = 5.5f;
+        public int searchPoints = 4;
+        public float searchRadius = 7f;
+        public float searchPauseTime = 1.2f;
+
+        [Header("Cooperation")]
+        public bool shareIntel = true;
+        public bool useSectors = true;
 
         public float Health { get; private set; }
         public float MaxHealth => maxHealth;
         public bool IsAlive => Health > 0f;
         public bool CanShoot { get; set; }
-        public string StateLabel => _state.ToString();
+        public bool IsCautious => Health <= maxHealth * cautiousHealthRatio;
+        public float Alertness => _alert;
+        public string StateLabel => _state != null ? _state.Name : "Idle";
+        public string LastTransition { get; private set; } = "-";
         public event Action Died;
 
         NavMeshAgent _agent;
         ShotTracer _tracer;
-        State _state = State.Idle;
+        State _state;
+        IdleState _idle;
+        PatrolState _patrol;
+        InvestigateState _investigate;
+        InspectState _inspect;
+        ChaseState _chase;
+        SearchState _search;
+
         Vector3 _areaCenter;
         IReadOnlyList<Hider> _targets = Array.Empty<Hider>();
-
-        Transform _inspectTarget;
-        Hider _inspectHider;
-        Hider _chaseTarget;
-        float _nextScan, _nextFire, _inspectTimer, _lastSeenTime, _stuckTimer;
-        Vector3 _lastSeenPos;
-        // Props already checked, with their position at that time (a hider that moved is checked again)
-        readonly Dictionary<Transform, Vector3> _checked = new();
+        Door[] _doors = Array.Empty<Door>();
+        float _alert;
+        float _nextScan;
+        float _nextFire;
+        float _nextDoorCheck;
+        float _nextNoiseReaction;
+        float _stuckTimer;
 
         Vector3 EyePos => transform.position + Vector3.up * eyeHeight;
 
         void Awake()
         {
             _agent = GetComponent<NavMeshAgent>();
+            _agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+            _agent.avoidancePriority = Random.Range(30, 60);
             Health = maxHealth;
             _tracer = ShotTracer.Create(transform, new Color(1f, 0.3f, 0.2f, 1f), new Color(1f, 0.1f, 0.1f, 0.4f));
+
+            _idle = new IdleState(this);
+            _patrol = new PatrolState(this);
+            _investigate = new InvestigateState(this);
+            _inspect = new InspectState(this);
+            _chase = new ChaseState(this);
+            _search = new SearchState(this);
+            _state = _idle;
+
+            if (GetComponent<NoiseEmitter>() == null) gameObject.AddComponent<NoiseEmitter>();
         }
 
-        // ------------------------------------------------------------------ called by the game manager
+        void OnEnable()
+        {
+            All.Add(this);
+            HuntRegistry.Register(this);
+            NoiseSystem.Emitted += OnNoise;
+            HunterIntel.Sighting += OnTeamSighting;
+        }
+
+        void OnDisable()
+        {
+            All.Remove(this);
+            HuntRegistry.Unregister(this);
+            NoiseSystem.Emitted -= OnNoise;
+            HunterIntel.Sighting -= OnTeamSighting;
+        }
 
         public void BeginRound(Vector3 spawn, Quaternion rotation, Vector3 areaCenter, IReadOnlyList<Hider> targets)
         {
             _areaCenter = areaCenter;
             _targets = targets ?? Array.Empty<Hider>();
+            _doors = FindObjectsByType<Door>(FindObjectsInactive.Include);
             if (!_agent.enabled) _agent.enabled = true;
             _agent.Warp(spawn);
             transform.rotation = rotation;
-            _checked.Clear();
+            _alert = 0f;
             ResetHunter();
             Stop();
         }
 
-        /// <summary>Start hunting (end of the hiding phase).</summary>
         public void Activate()
         {
             CanShoot = true;
+            _alert = 0f;
             Patrol();
         }
 
         public void Stop()
         {
             CanShoot = false;
-            _state = State.Idle;
-            _chaseTarget = null;
-            _inspectTarget = null;
-            if (_agent.enabled && _agent.isOnNavMesh) _agent.ResetPath();
+            _alert = 0f;
+            if (_idle == null) return;
+            SetState(_idle);
         }
 
         public void ResetHunter() => Health = maxHealth;
-
-        // ------------------------------------------------------------------ brain
 
         void Update()
         {
             if (!CanShoot || !IsAlive || !_agent.isOnNavMesh) return;
 
+            _alert = Mathf.Max(0f, _alert - alertDecay * Time.deltaTime);
+
             if (Time.time >= _nextScan)
             {
                 _nextScan = Time.time + scanInterval;
-                Scan();
+                Perceive();
             }
-
-            switch (_state)
+            if (Time.time >= _nextDoorCheck)
             {
-                case State.Patrol: UpdatePatrol(); break;
-                case State.Inspect: UpdateInspect(); break;
-                case State.Chase: UpdateChase(); break;
+                _nextDoorCheck = Time.time + 0.4f;
+                OpenDoorAhead();
             }
+            _state.Tick();
         }
 
-        void Scan()
+        void SetState(State next)
         {
-            if (_state == State.Chase) return;
+            if (_state != next)
+            {
+                _state.Exit();
+                LastTransition = _state.Name + " > " + next.Name + " @" + Time.time.ToString("0.0");
+                _state = next;
+            }
+            _state.Enter();
+        }
 
-            // 1) A hider seen in its normal form, or a prop seen changing shape, is an obvious target
+        void Perceive()
+        {
+            if (_state == _chase) return;
+
+            Hider strongest = null;
+            float gain = 0f;
             foreach (var h in _targets)
             {
                 if (!IsValid(h)) continue;
-                bool suspicious = !IsDisguised(h) || Time.time - h.Disguise.LastChangeTime < noticeChangeTime;
-                if (suspicious && CanSee(h.transform, AimPoint(h))) { StartChase(h); return; }
+                bool disguised = IsDisguised(h);
+                bool changed = disguised && Time.time - h.Disguise.LastChangeTime < noticeChangeTime;
+                if (disguised && !changed) continue;
+                if (!CanSee(h.transform, AimPoint(h))) continue;
+
+                float d = Vector3.Distance(transform.position, h.transform.position);
+                float g = changed ? 1f : Mathf.Lerp(closeGain, farGain, Mathf.Clamp01(d / viewRange)) * scanInterval;
+                if (g > gain)
+                {
+                    gain = g;
+                    strongest = h;
+                }
             }
 
-            if (_state != State.Patrol) return;
+            if (strongest == null)
+            {
+                if (_state == _patrol || _state == _search) ConsiderProps();
+                return;
+            }
 
-            // 2) Otherwise go and check the closest visible prop not checked yet
+            _alert = Mathf.Min(1f, _alert + gain);
+            if (_alert >= 1f) StartChase(strongest);
+            else if (_alert >= investigateThreshold && _state != _inspect) GoInvestigate(strongest.transform.position);
+        }
+
+        void ConsiderProps()
+        {
             Transform best = null;
             Hider bestHider = null;
             float bestDist = float.MaxValue;
@@ -155,20 +234,13 @@ namespace PropHunt.Hunt
             foreach (var h in _targets)
                 if (IsValid(h) && IsDisguised(h)) Consider(h.transform, h, AimPoint(h));
 
-            if (best != null)
-            {
-                _state = State.Inspect;
-                _inspectTarget = best;
-                _inspectHider = bestHider;
-                _inspectTimer = 0f;
-                _agent.speed = patrolSpeed;
-                _agent.stoppingDistance = inspectDistance * 0.8f;
-                _agent.SetDestination(best.position);
-            }
+            if (best == null) return;
+            _inspect.Begin(best, bestHider);
+            SetState(_inspect);
 
             void Consider(Transform t, Hider h, Vector3 point)
             {
-                if (_checked.TryGetValue(t, out Vector3 at) && Vector3.Distance(at, t.position) < 1.5f) return;
+                if (HunterIntel.Checked.TryGetValue(t, out Vector3 at) && Vector3.Distance(at, t.position) < 1.5f) return;
                 float d = Vector3.Distance(transform.position, t.position);
                 if (d >= bestDist || !CanSee(t, point)) return;
                 bestDist = d;
@@ -177,93 +249,75 @@ namespace PropHunt.Hunt
             }
         }
 
-        void UpdatePatrol()
+        void OnNoise(NoiseEvent e)
         {
-            if (Arrived()) Patrol();
+            if (!hearingEnabled || !CanShoot || !IsAlive || e.FromHunter) return;
+            if (e.Source != null && e.Source.transform.IsChildOf(transform)) return;
+            if (_state == _chase || (_state == _inspect && !e.Alerting) || Time.time < _nextNoiseReaction) return;
+
+            float loud = NoiseSystem.Loudness(e, transform);
+            if (e.Alerting && Vector3.Distance(e.Position, transform.position) < e.Radius) loud = Mathf.Max(loud, 0.6f);
+            if (loud <= 0f) return;
+
+            _nextNoiseReaction = Time.time + 0.5f;
+            _alert = Mathf.Min(0.9f, _alert + 0.25f + 0.5f * loud);
+            if (_alert >= investigateThreshold) GoInvestigate(e.Position);
         }
 
-        void UpdateInspect()
+        void OnTeamSighting(HunterBot reporter, Hider target, Vector3 position)
         {
-            if (_inspectTarget == null || !_inspectTarget.gameObject.activeInHierarchy ||
-                (_inspectHider != null && !_inspectHider.IsAlive)) { Patrol(); return; }
+            if (!shareIntel || reporter == this || !CanShoot || !IsAlive) return;
+            if (_state == _chase || _state == _inspect) return;
 
-            // The "prop" moved: it was a hider!
-            if (_inspectHider != null && !IsDisguised(_inspectHider)) { StartChase(_inspectHider); return; }
-
-            Vector3 flat = _inspectTarget.position - transform.position;
-            flat.y = 0f;
-            if (flat.magnitude > inspectDistance) { StuckCheck(); return; }
-
-            // Close enough: stop and stare at it
-            if (_agent.hasPath) _agent.ResetPath();
-            Face(_inspectTarget.position);
-            _inspectTimer += Time.deltaTime;
-            if (_inspectTimer < inspectTime) return;
-
-            _checked[_inspectTarget] = _inspectTarget.position;
-            float chance = _inspectHider != null ? suspectHiderChance : suspectDecoyChance;
-            if (Random.value < chance)
-            {
-                Vector3 point = _inspectHider != null ? AimPoint(_inspectHider) : _inspectTarget.position + Vector3.up * 0.5f;
-                Shoot(_inspectHider, point, true);
-            }
-            if (_state == State.Inspect) Patrol();
+            _alert = Mathf.Max(_alert, 0.6f);
+            _investigate.Point = FlankPoint(position, reporter.transform.position);
+            SetState(_investigate);
         }
 
-        void UpdateChase()
+        void OpenDoorAhead()
         {
-            var h = _chaseTarget;
-            if (!IsValid(h)) { Patrol(); return; }
+            if (_doors.Length == 0 || _state == _idle) return;
+            Vector3 heading = _agent.desiredVelocity;
+            heading.y = 0f;
+            if (heading.sqrMagnitude < 0.01f) return;
+            heading.Normalize();
 
-            Vector3 aim = AimPoint(h);
-            bool visible = CanSee(h.transform, aim);
-            if (visible) { _lastSeenTime = Time.time; _lastSeenPos = h.transform.position; }
-            else if (Time.time - _lastSeenTime > loseTargetTime) { Patrol(); return; }
-
-            _agent.SetDestination(visible ? h.transform.position : _lastSeenPos);
-
-            if (visible && Time.time >= _nextFire)
+            foreach (var door in _doors)
             {
-                Face(h.transform.position);
-                Shoot(h, aim, Random.value < hitChance);
+                if (door == null || door.locked || door.IsOpen) continue;
+                var col = door.GetComponentInChildren<Collider>();
+                Vector3 center = col != null ? col.bounds.center : door.transform.position;
+                Vector3 to = center - transform.position;
+                to.y = 0f;
+                if (to.magnitude > 2.4f || Vector3.Dot(heading, to.normalized) < 0.5f) continue;
+                door.Toggle();
+                return;
             }
         }
 
-        // ------------------------------------------------------------------ actions
+        public void Patrol() => SetState(_patrol);
 
-        void Patrol()
+        void GoInvestigate(Vector3 point)
         {
-            _state = State.Patrol;
-            _chaseTarget = null;
-            _inspectTarget = null;
-            _agent.speed = patrolSpeed;
-            _agent.stoppingDistance = 0.5f;
-            _stuckTimer = 0f;
+            _investigate.Point = point;
+            SetState(_investigate);
+        }
 
-            for (int i = 0; i < 10; i++)
-            {
-                Vector3 p;
-                if (PropDecoy.All.Count > 0 && Random.value < 0.5f)
-                    p = PropDecoy.All[Random.Range(0, PropDecoy.All.Count)].transform.position;
-                else
-                {
-                    Vector2 r = Random.insideUnitCircle * patrolRadius;
-                    p = _areaCenter + new Vector3(r.x, 0f, r.y);
-                }
-                if (NavMesh.SamplePosition(p, out NavMeshHit hit, 3f, NavMesh.AllAreas) && _agent.SetDestination(hit.position))
-                    return;
-            }
+        void GoSearch(Vector3 center, int points)
+        {
+            _search.Setup(center, points);
+            SetState(_search);
         }
 
         void StartChase(Hider h)
         {
-            _state = State.Chase;
-            _chaseTarget = h;
-            _lastSeenTime = Time.time;
-            _lastSeenPos = h.transform.position;
-            _agent.speed = chaseSpeed;
-            _agent.stoppingDistance = 4f;
+            _alert = 1f;
+            _chase.Target = h;
+            SetState(_chase);
         }
+
+        float HitChanceAt(float distance) =>
+            Mathf.Lerp(hitChanceNear, hitChanceFar, Mathf.Clamp01(distance / viewRange));
 
         void Shoot(Hider target, Vector3 point, bool hit)
         {
@@ -273,28 +327,85 @@ namespace PropHunt.Hunt
             else if (target != null) target.TakeDamage(damage);
             else ApplyPenalty();
 
+            NoiseSystem.Emit(transform.position, shotNoiseRadius, true, gameObject);
             if (_tracer != null) _tracer.Show(EyePos - Vector3.up * 0.2f + transform.forward * 0.3f, end);
         }
 
         void ApplyPenalty()
         {
             Health = Mathf.Max(0f, Health - wrongPropPenalty);
-            if (!IsAlive) { Stop(); Died?.Invoke(); }
+            if (!IsAlive)
+            {
+                Stop();
+                Died?.Invoke();
+            }
         }
 
-        // ------------------------------------------------------------------ helpers
+        HunterBot FindChasePartner(Hider target)
+        {
+            int me = All.IndexOf(this);
+            for (int i = 0; i < me; i++)
+            {
+                var other = All[i];
+                if (other == this || !other.IsAlive || other._state != other._chase || other._chase.Target != target) continue;
+                return other;
+            }
+            return null;
+        }
 
-        bool Arrived() => !_agent.pathPending && _agent.remainingDistance <= _agent.stoppingDistance + 0.1f || StuckCheck();
+        Vector3 FlankPoint(Vector3 target, Vector3 partnerPosition)
+        {
+            Vector3 dir = partnerPosition - target;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = -transform.forward;
+            return target + Quaternion.AngleAxis(110f, Vector3.up) * dir.normalized * flankDistance;
+        }
 
-        bool StuckCheck()
+        Vector3 PickPatrolPoint()
+        {
+            int count = All.Count;
+            int index = useSectors && count > 1 ? All.IndexOf(this) : -1;
+            Vector3 p = _areaCenter;
+            for (int i = 0; i < 12; i++)
+            {
+                if (PropDecoy.All.Count > 0 && Random.value < 0.5f)
+                    p = PropDecoy.All[Random.Range(0, PropDecoy.All.Count)].transform.position;
+                else
+                {
+                    Vector2 r = Random.insideUnitCircle * patrolRadius;
+                    p = _areaCenter + new Vector3(r.x, 0f, r.y);
+                }
+                if (index < 0 || InSector(p, index, count)) return p;
+            }
+            return p;
+        }
+
+        bool InSector(Vector3 p, int index, int count)
+        {
+            Vector3 d = p - _areaCenter;
+            float angle = Mathf.Atan2(d.z, d.x) * Mathf.Rad2Deg;
+            if (angle < 0f) angle += 360f;
+            float size = 360f / count;
+            return angle >= index * size && angle < (index + 1) * size;
+        }
+
+        bool MoveTo(Vector3 point, float sampleRange = 3f)
+        {
+            return NavMesh.SamplePosition(point, out NavMeshHit hit, sampleRange, NavMesh.AllAreas)
+                   && _agent.SetDestination(hit.position);
+        }
+
+        bool Arrived() => !_agent.pathPending && _agent.remainingDistance <= _agent.stoppingDistance + 0.1f;
+
+        bool IsStuck()
         {
             _stuckTimer = _agent.velocity.sqrMagnitude < 0.05f ? _stuckTimer + Time.deltaTime : 0f;
             if (_stuckTimer < 2.5f) return false;
             _stuckTimer = 0f;
-            if (_state == State.Inspect && _inspectTarget != null) _checked[_inspectTarget] = _inspectTarget.position;
-            if (_state != State.Patrol) Patrol();
             return true;
         }
+
+        void ResetStuck() => _stuckTimer = 0f;
 
         void Face(Vector3 point)
         {
@@ -322,9 +433,26 @@ namespace PropHunt.Hunt
                 if (h.transform.IsChildOf(transform)) continue;
                 if (h.transform.IsChildOf(target)) return true;
                 if (h.collider.isTrigger) continue;
-                return false; // something blocks the view
+                return false;
             }
             return true;
+        }
+
+        void OnDrawGizmosSelected()
+        {
+            Vector3 eye = Application.isPlaying ? EyePos : transform.position + Vector3.up * eyeHeight;
+            Gizmos.color = Color.yellow;
+            float half = viewAngle * 0.5f;
+            Vector3 prev = eye + Quaternion.AngleAxis(-half, Vector3.up) * transform.forward * viewRange;
+            Gizmos.DrawLine(eye, prev);
+            for (int i = 1; i <= 16; i++)
+            {
+                float a = -half + viewAngle * i / 16f;
+                Vector3 next = eye + Quaternion.AngleAxis(a, Vector3.up) * transform.forward * viewRange;
+                Gizmos.DrawLine(prev, next);
+                prev = next;
+            }
+            Gizmos.DrawLine(eye, prev);
         }
     }
 }
