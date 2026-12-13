@@ -139,6 +139,9 @@ namespace PropHunt.Hunt
             if (playerMovement != null) _spawns[playerMovement] = new Pose(p.transform.position, p.transform.rotation);
             if (p.GetComponent<NoiseEmitter>() == null) p.AddComponent<NoiseEmitter>();
             if (p.GetComponent<TauntAbility>() == null) p.AddComponent<TauntAbility>();
+            if (p.GetComponent<PropMorph>() == null) p.AddComponent<PropMorph>();
+            var playerDisguise = p.GetComponent<PropDisguise>();
+            if (playerDisguise != null) playerDisguise.manualMode = true;
 
             if (playerHider != null)
             {
@@ -146,7 +149,6 @@ namespace PropHunt.Hunt
                 playerHider.Damaged += OnPlayerHiderDamaged;
             }
             if (playerHunter != null) playerHunter.Died += OnHunterDied;
-            if (playerInput != null) playerInput.ChangePropPressed += OnChangePropPressed;
         }
 
         void UnbindPlayerObject()
@@ -157,7 +159,6 @@ namespace PropHunt.Hunt
                 playerHider.Damaged -= OnPlayerHiderDamaged;
             }
             if (playerHunter != null) playerHunter.Died -= OnHunterDied;
-            if (playerInput != null) playerInput.ChangePropPressed -= OnChangePropPressed;
         }
 
         public void BindLocalPlayer(GameObject p)
@@ -341,7 +342,7 @@ namespace PropHunt.Hunt
                     h.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
             }
 
-            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "Les props se cachent..." : "Cache-toi ! Reste immobile pour te transformer.", 2.5f);
+            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "Les props se cachent..." : "Cache-toi ! Vise un objet et transforme-toi.", 2.5f);
         }
 
         void BeginHunt()
@@ -392,19 +393,6 @@ namespace PropHunt.Hunt
         }
 
         /// <summary>Player as a hider, already disguised: switch to another prop of the list.</summary>
-        void OnChangePropPressed()
-        {
-            if (PlayerIsHunter || playerHider == null || !playerHider.IsAlive) return;
-            if (Phase != RoundPhase.Hiding && Phase != RoundPhase.Hunting) return;
-            var disguise = playerHider.Disguise;
-            if (disguise == null || !disguise.enabled) return;
-
-            if (!disguise.IsDisguised)
-                PlayerDebugHUD.ShowMessage("Transforme-toi d'abord (reste immobile)", 1.5f);
-            else if (disguise.ChangeProp())
-                PlayerDebugHUD.ShowMessage($"Tu es maintenant : {disguise.CurrentProp.displayName}", 1.2f);
-        }
-
         void OnPlayerHiderDamaged(Hider hider, float amount)
         {
             if (hider.IsAlive) PlayerDebugHUD.ShowMessage($"Le chasseur t'a touché ! ({hider.Health:0} PV)", 1.5f);
@@ -508,7 +496,7 @@ namespace PropHunt.Hunt
             else local.RebindCamera();
 
             if (phase == RoundPhase.Hiding)
-                PlayerDebugHUD.ShowMessage(hunter ? "Les props se cachent..." : "Cache-toi ! Reste immobile pour te transformer.", 2.5f);
+                PlayerDebugHUD.ShowMessage(hunter ? "Les props se cachent..." : "Cache-toi ! Vise un objet et transforme-toi.", 2.5f);
             else if (phase == RoundPhase.Hunting)
                 PlayerDebugHUD.ShowMessage(hunter ? "À toi de jouer : trouve les props !" : "Le chasseur arrive... ne bouge plus !", 2.5f);
         }

@@ -69,7 +69,8 @@ namespace PropHunt.Ui
             GUI.Box(new Rect(10, 10, 260, 150), status, _box);
 
             // --- Crosshair + prompt
-            GUI.Label(new Rect(Screen.width / 2f - 10, Screen.height / 2f - 12, 20, 24), "+", _center);
+            if (Time.frameCount - PropHunt.Ui.PropHuntHUD.CrosshairFrame > 2)
+                GUI.Label(new Rect(Screen.width / 2f - 10, Screen.height / 2f - 12, 20, 24), "+", _center);
             bool pad = input.CurrentDevice == "Gamepad";
             if (interactor.Held != null)
             {
@@ -109,7 +110,7 @@ namespace PropHunt.Ui
             InputAction_Row(r, 4, "Interact", input.InteractAction);
             InputAction_Row(r, 5, "Throw", input.ThrowAction);
             InputAction_Row(r, 6, "Walk toggle", input.WalkToggleAction);
-            InputAction_Row(r, 7, "Change prop", input.ChangePropAction);
+            InputAction_Row(r, 7, "Morph", input.ChangePropAction);
 
             float y = r.y + 50 + 8 * 34 + 10;
             GUI.Label(new Rect(r.x + 15, y, 200, 24), $"Mouse sensitivity {input.mouseSensitivity:0.00}", _label);

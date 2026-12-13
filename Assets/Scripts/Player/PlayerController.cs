@@ -82,6 +82,8 @@ namespace PropHunt.Player
         public string LastAction { get; private set; } = "-";
 
         CharacterController _cc;
+        float _baseRadius;
+        bool _bodyOverride;
         Vector3 _velocity;
         Vector3 _inputDir;
         bool _walkToggled;
@@ -98,6 +100,7 @@ namespace PropHunt.Player
             _cc = GetComponent<CharacterController>();
             _cc.height = standHeight;
             _cc.center = Vector3.up * standHeight * 0.5f;
+            _baseRadius = _cc.radius;
             if (input == null) input = GetComponent<PlayerInputReader>();
             if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
         }
@@ -477,13 +480,32 @@ namespace PropHunt.Player
 
         bool CanStand()
         {
+            if (_bodyOverride) return true;
             float r = _cc.radius * 0.9f;
             Vector3 origin = transform.position + Vector3.up * (_cc.radius);
             return !Physics.SphereCast(origin, r, Vector3.up, out _, standHeight - _cc.radius * 2f + 0.05f, ~0, QueryTriggerInteraction.Ignore);
         }
 
+        public void SetBodyOverride(float height, float radius)
+        {
+            _bodyOverride = true;
+            float r = Mathf.Clamp(radius, 0.12f, _baseRadius);
+            float h = Mathf.Clamp(height, r * 2f + 0.02f, standHeight);
+            _cc.radius = r;
+            _cc.height = h;
+            _cc.center = Vector3.up * h * 0.5f;
+        }
+
+        public void ClearBodyOverride()
+        {
+            if (!_bodyOverride) return;
+            _bodyOverride = false;
+            _cc.radius = _baseRadius;
+        }
+
         void UpdateCapsule(float dt)
         {
+            if (_bodyOverride) return;
             bool small = State == MovementState.Sliding || (Mode == MovementMode.Crouch && State != MovementState.Swimming);
             float targetHeight = small ? crouchHeight : standHeight;
             float h = Mathf.MoveTowards(_cc.height, targetHeight, 8f * dt);

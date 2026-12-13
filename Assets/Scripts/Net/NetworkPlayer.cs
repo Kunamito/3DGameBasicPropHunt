@@ -4,6 +4,7 @@ using PropHunt.Input;
 using PropHunt.Interaction;
 using PropHunt.Player;
 using PropHunt.Ui;
+using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -46,8 +47,8 @@ namespace PropHunt.Net
         readonly NetworkVariable<bool> _alive = new NetworkVariable<bool>(true);
         readonly NetworkVariable<float> _hiderHealth = new NetworkVariable<float>(100f);
         readonly NetworkVariable<float> _hunterHealth = new NetworkVariable<float>(100f);
-        readonly NetworkVariable<byte> _prop = new NetworkVariable<byte>(
-            255, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<FixedString128Bytes> _morph = new NetworkVariable<FixedString128Bytes>(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
         PlayerController _controller;
         Hider _hider;
@@ -78,6 +79,7 @@ namespace PropHunt.Net
             _cc = GetComponent<CharacterController>();
             _netTransform = GetComponent<NetworkTransform>();
             if (GetComponent<TauntAbility>() == null) gameObject.AddComponent<TauntAbility>();
+            if (GetComponent<PropMorph>() == null) gameObject.AddComponent<PropMorph>();
         }
 
         // ------------------------------------------------------------------ lookup helpers
@@ -120,7 +122,7 @@ namespace PropHunt.Net
             ApplyColor();
 
             _alive.OnValueChanged += OnAliveChanged;
-            _prop.OnValueChanged += OnPropChanged;
+            _morph.OnValueChanged += OnPropChanged;
             _hiderHealth.OnValueChanged += OnHiderHealthChanged;
             _hunterHealth.OnValueChanged += OnHunterHealthChanged;
             if (_hider != null) _hider.ApplyNetworkHealth(_hiderHealth.Value);
@@ -132,6 +134,7 @@ namespace PropHunt.Net
                 BindLocalCamera();
                 if (_disguise != null)
                 {
+                    _disguise.manualMode = true;
                     _disguise.Disguised += OnOwnerDisguised;
                     _disguise.Revealed += OnOwnerRevealed;
                 }
@@ -140,6 +143,8 @@ namespace PropHunt.Net
             else
             {
                 if (_hunterCtl != null) _hunterCtl.enabled = false;
+                var morph = GetComponent<PropMorph>();
+                if (morph != null) morph.enabled = false;
                 var propHud = GetComponent<PropHunt.Ui.PropHuntHUD>();
                 if (propHud != null) propHud.enabled = false;
                 if (_disguise != null) _disguise.externallyDriven = true;
@@ -160,7 +165,7 @@ namespace PropHunt.Net
         {
             _slot.OnValueChanged -= OnSlotChanged;
             _alive.OnValueChanged -= OnAliveChanged;
-            _prop.OnValueChanged -= OnPropChanged;
+            _morph.OnValueChanged -= OnPropChanged;
             _hiderHealth.OnValueChanged -= OnHiderHealthChanged;
             _hunterHealth.OnValueChanged -= OnHunterHealthChanged;
             if (_disguise != null)
@@ -200,21 +205,27 @@ namespace PropHunt.Net
         }
 
         void OnAliveChanged(bool previous, bool current) => ApplyAlive();
-        void OnPropChanged(byte previous, byte current) => ApplyProp();
+        void OnPropChanged(FixedString128Bytes previous, FixedString128Bytes current) => ApplyProp();
         void OnHiderHealthChanged(float previous, float current) { if (_hider != null) _hider.ApplyNetworkHealth(current); }
         void OnHunterHealthChanged(float previous, float current) { if (_hunterCtl != null) _hunterCtl.SetHealth(current); }
 
         void OnOwnerDisguised(PropEntry entry)
         {
-            if (!IsSpawned || !IsOwner || _disguise == null || _disguise.catalog == null) return;
+            if (!IsSpawned || !IsOwner || _disguise == null) return;
+            if (!string.IsNullOrEmpty(_disguise.MorphPath))
+            {
+                _morph.Value = new FixedString128Bytes("s" + _disguise.MorphPath);
+                return;
+            }
+            if (_disguise.catalog == null) return;
             int index = _disguise.catalog.props.IndexOf(entry);
-            _prop.Value = (byte)(index >= 0 ? index : 255);
+            _morph.Value = index >= 0 ? new FixedString128Bytes("c" + index) : default;
         }
 
         void OnOwnerRevealed()
         {
             if (!IsSpawned || !IsOwner) return;
-            _prop.Value = 255;
+            _morph.Value = default;
         }
 
         void ApplyAlive()
@@ -229,10 +240,27 @@ namespace PropHunt.Net
         void ApplyProp()
         {
             if (IsOwner || _disguise == null) return;
+            string value = _morph.Value.ToString();
+            if (!_alive.Value || string.IsNullOrEmpty(value))
+            {
+                _disguise.Reveal();
+                return;
+            }
+
             var catalog = _disguise.catalog;
-            int index = _prop.Value;
-            if (!_alive.Value || index == 255 || catalog == null || index >= catalog.props.Count) _disguise.Reveal();
-            else _disguise.Disguise(catalog.props[index]);
+            if (value[0] == 's')
+            {
+                string path = value.Substring(1);
+                var source = MorphPaths.Resolve(path);
+                if (source != null && _disguise.DisguiseAsScene(source, path)) return;
+                if (catalog != null && catalog.props.Count > 0) _disguise.Disguise(catalog.props[0]);
+                return;
+            }
+
+            if (value[0] == 'c' && int.TryParse(value.Substring(1), out int index) && catalog != null &&
+                index >= 0 && index < catalog.props.Count)
+                _disguise.Disguise(catalog.props[index]);
+            else _disguise.Reveal();
         }
 
         public void ServerBeginRound(byte role)

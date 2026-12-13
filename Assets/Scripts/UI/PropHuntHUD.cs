@@ -44,6 +44,8 @@ namespace PropHunt.Ui
         bool _phaseInit;
         RoundPhase _lastPhase;
         TauntAbility _taunt;
+        PropMorph _morph;
+        public static int CrosshairFrame = -10;
         int _lastAlive = -1;
         float _lastHealth = -1f;
         float _maxHealth;
@@ -214,7 +216,7 @@ namespace PropHunt.Ui
                     "<size=26><b>CHASSEUR</b></size>\n\nTrouve et élimine les props cachés.\nAttention : tirer sur un vrai objet coûte de la vie.\n\n<color=#bbbbbb>[1] ou [X]</color>", _button))
                 game.ChooseRole(PlayerRole.Hunter);
             if (GUI.Button(new Rect(x + bw + gap, y, bw, bh),
-                    "<size=26><b>CACHÉ</b></size>\n\nReste immobile pour te transformer en objet et échappe au chasseur.\n\n<color=#bbbbbb>[2] ou [Y]</color>", _button))
+                    "<size=26><b>CACHÉ</b></size>\n\nTransforme-toi en l'objet que tu vises et échappe au chasseur.\n\n<color=#bbbbbb>[2] ou [Y]</color>", _button))
                 game.ChooseRole(PlayerRole.Hider);
         }
 
@@ -239,7 +241,7 @@ namespace PropHunt.Ui
 
             Fill(new Rect(0, 50, w, 80), new Color(0f, 0f, 0f, 0.5f));
             GUI.Label(new Rect(0, 55, w, 40), $"Cache-toi ! Le chasseur arrive dans {t} s", _big);
-            GUI.Label(new Rect(0, 95, w, 30), "Reste immobile pour te transformer en objet", _small);
+            GUI.Label(new Rect(0, 95, w, 30), "Vise un objet et transforme-toi, puis cache-toi", _small);
             DrawDisguiseStatus();
         }
 
@@ -287,6 +289,7 @@ namespace PropHunt.Ui
             float w = Screen.width, h = Screen.height;
             if (game.PlayerIsHunter)
             {
+                DrawCrosshair(false);
                 GUI.Label(new Rect(0, h - 60, w, 24), "[Clic gauche / RT] Tirer   -   attention : tirer sur un vrai objet coûte de la vie", _small);
                 return;
             }
@@ -312,30 +315,52 @@ namespace PropHunt.Ui
         {
             var disguise = game.playerHider != null ? game.playerHider.Disguise : null;
             if (disguise == null) return;
-            float w = Screen.width, h = Screen.height;
-            Rect r = new Rect(w / 2f - 200, h - 110, 400, 50);
+            if (_morph == null && game.playerMovement != null) _morph = game.playerMovement.GetComponent<PropMorph>();
 
+            float w = Screen.width, h = Screen.height;
+            var input = game.playerInput;
+            bool pad = input != null && input.CurrentDevice == "Gamepad";
+            string key = input != null ? input.GetBindingLabel(input.ChangePropAction, pad) : "F";
+            Transform target = _morph != null ? _morph.Target : null;
+
+            DrawCrosshair(target != null);
+            if (target != null)
+                GUI.Label(new Rect(0, h / 2f + 34, w, 28), $"<color=#7CFC7C>[{key}]</color> Devenir : <b>{_morph.TargetName}</b>", _small);
+
+            Rect r = new Rect(w / 2f - 200, h - 110, 400, 50);
             if (disguise.IsDisguised)
             {
                 string name = disguise.CurrentProp != null ? disguise.CurrentProp.displayName : "objet";
-                GUI.Box(r, $"Tu es : <b>{name}</b>  -  ne bouge plus !", _panel);
-                var input = game.playerInput;
-                if (input != null)
-                {
-                    bool pad = input.CurrentDevice == "Gamepad";
-                    string key = input.GetBindingLabel(input.ChangePropAction, pad);
-                    GUI.Label(new Rect(r.x, r.yMax + 4, r.width, 24), $"[{key}] Changer d'objet", _small);
-                }
+                GUI.Box(r, $"Tu es : <b>{name}</b>", _panel);
+                GUI.Label(new Rect(r.x, r.yMax + 4, r.width, 24), $"[{key}] sur un autre objet pour changer", _small);
                 DrawTauntHint(r.yMax + 28, r);
                 return;
             }
 
-            GUI.Box(r, "", _panel);
-            Rect bar = new Rect(r.x + 10, r.y + 30, r.width - 20, 10);
-            Fill(bar, new Color(0f, 0f, 0f, 0.6f));
-            Fill(new Rect(bar.x, bar.y, bar.width * disguise.IdleProgress, bar.height), new Color(0.4f, 0.9f, 0.4f, 0.9f));
-            GUI.Label(new Rect(r.x, r.y + 4, r.width, 24), "Reste immobile pour te transformer...", _small);
+            GUI.Box(r, $"Vise un objet et appuie sur <b>[{key}]</b> pour te transformer", _panel);
             DrawTauntHint(r.yMax + 4, r);
+        }
+
+        void DrawCrosshair(bool highlight)
+        {
+            CrosshairFrame = Time.frameCount;
+            float cx = Screen.width / 2f, cy = Screen.height / 2f;
+            Color color = highlight ? new Color(0.45f, 1f, 0.45f, 1f) : new Color(1f, 1f, 1f, 0.9f);
+            Color shadow = new Color(0f, 0f, 0f, 0.6f);
+            float gap = highlight ? 5f : 4f, len = highlight ? 12f : 9f, th = 2f;
+
+            Fill(new Rect(cx - th, cy - th, th * 2f + 1f, th * 2f + 1f), shadow);
+            Fill(new Rect(cx - 0.5f, cy - 0.5f, 2f, 2f), color);
+            for (int i = 0; i < 4; i++)
+            {
+                float dx = i == 0 ? -1 : i == 1 ? 1 : 0;
+                float dy = i == 2 ? -1 : i == 3 ? 1 : 0;
+                Rect line = dx != 0
+                    ? new Rect(dx < 0 ? cx - gap - len : cx + gap, cy - th / 2f, len, th)
+                    : new Rect(cx - th / 2f, dy < 0 ? cy - gap - len : cy + gap, th, len);
+                Fill(new Rect(line.x - 1, line.y - 1, line.width + 2, line.height + 2), shadow);
+                Fill(line, color);
+            }
         }
 
         void DrawTauntHint(float y, Rect r)
