@@ -23,6 +23,7 @@ namespace PropHunt.Hunt
         public float moveThreshold = 0.15f;
         [Tooltip("Turned off by the game manager when disguising is not allowed")]
         public bool allowDisguise = true;
+        public bool externallyDriven;
         [Tooltip("Minimum time between two prop changes (ChangeProp)")]
         public float changeCooldown = 0.5f;
 
@@ -60,6 +61,7 @@ namespace PropHunt.Hunt
 
         void Update()
         {
+            if (externallyDriven) return;
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 

@@ -1,5 +1,6 @@
 using System;
 using PropHunt.Input;
+using PropHunt.Net;
 using PropHunt.Ui;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -64,10 +65,23 @@ namespace PropHunt.Hunt
             }
 
             _readyAt = Time.time + cooldown;
-            _source.pitch = Random.Range(0.85f, 1.25f);
-            _source.PlayOneShot(_clips[Random.Range(0, _clips.Length)], volume);
-            NoiseSystem.Emit(transform.position, noiseRadius, false, gameObject, true);
+            byte clip = (byte)Random.Range(0, _clips.Length);
+            float pitch = Random.Range(0.85f, 1.25f);
+            var net = PropHuntNetGame.Instance;
+            if (net != null && net.Active && NetworkPlayer.Local != null) NetworkPlayer.Local.SendTaunt(clip, pitch);
+            else
+            {
+                PlayLocal(clip, pitch);
+                NoiseSystem.Emit(transform.position, noiseRadius, false, gameObject, true);
+            }
             PlayerDebugHUD.ShowMessage("Taunt !", 0.8f);
+        }
+
+        public void PlayLocal(int clip, float pitch)
+        {
+            if (_source == null || _clips == null || _clips.Length == 0) return;
+            _source.pitch = pitch;
+            _source.PlayOneShot(_clips[Mathf.Clamp(clip, 0, _clips.Length - 1)], volume);
         }
 
         static AudioClip Build(string clipName, float duration, Func<float, float> frequencyAt)

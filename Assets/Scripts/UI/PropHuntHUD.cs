@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PropHunt.Hunt;
+using PropHunt.Net;
 using UnityEngine;
 
 namespace PropHunt.Ui
@@ -149,7 +150,8 @@ namespace PropHunt.Ui
             switch (game.Phase)
             {
                 case RoundPhase.ChoosingRole:
-                    DrawRoleMenu();
+                    if (game.OnlineSession) DrawLobby();
+                    else DrawRoleMenu();
                     break;
                 case RoundPhase.Hiding:
                     DrawHiding();
@@ -171,6 +173,33 @@ namespace PropHunt.Ui
         }
 
         // ------------------------------------------------------------------ screens
+
+        void DrawLobby()
+        {
+            float w = Screen.width, h = Screen.height;
+            float top = h * 0.08f;
+            Fill(new Rect(0, top, w, 200), new Color(0f, 0f, 0f, 0.55f));
+            GUI.Label(new Rect(0, top + 8, w, 50), "PROP HUNT", _title);
+            var mp = MultiplayerManager.Instance;
+            string code = mp != null ? mp.SessionCode : "";
+            int count = NetworkPlayer.All.Count;
+            GUI.Label(new Rect(0, top + 62, w, 28), $"Code de la partie : <b>{code}</b>   |   Joueurs : {count}", _small);
+            string hint;
+            if (!game.IsOnlineHost) hint = "En attente de l'hôte...";
+            else if (count < 2) hint = "En attente d'au moins 2 joueurs...";
+            else hint = "<b>[Entrée]</b> pour lancer la manche (le chasseur est tiré au sort)   -   [Tab] libère la souris";
+            GUI.Label(new Rect(0, top + 98, w, 30), hint, _small);
+            if (game.IsOnlineHost && count >= 2 && GUI.Button(new Rect(w / 2f - 130, top + 138, 260, 44), "Lancer la manche", _button))
+                game.Replay();
+        }
+
+        void DrawSpectatorBar()
+        {
+            float w = Screen.width, h = Screen.height;
+            Fill(new Rect(0, h - 120, w, 70), new Color(0f, 0f, 0f, 0.6f));
+            GUI.Label(new Rect(0, h - 115, w, 36), "<color=#FF7070>Tu observes la partie</color>", _big);
+            GUI.Label(new Rect(0, h - 80, w, 24), "[E] ou [Clic] : joueur suivant", _small);
+        }
 
         void DrawRoleMenu()
         {
@@ -199,6 +228,12 @@ namespace PropHunt.Ui
                 Fill(new Rect(0, 0, w, h), Color.black);
                 GUI.Label(new Rect(0, h * 0.4f, w, 50), "Les props se cachent...", _big);
                 GUI.Label(new Rect(0, h * 0.4f + 50, w, 30), $"La chasse commence dans {t} s", _small);
+                return;
+            }
+
+            if (game.IsSpectating)
+            {
+                DrawSpectatorBar();
                 return;
             }
 
@@ -253,6 +288,12 @@ namespace PropHunt.Ui
             if (game.PlayerIsHunter)
             {
                 GUI.Label(new Rect(0, h - 60, w, 24), "[Clic gauche / RT] Tirer   -   attention : tirer sur un vrai objet coûte de la vie", _small);
+                return;
+            }
+
+            if (game.IsSpectating)
+            {
+                DrawSpectatorBar();
                 return;
             }
 
@@ -337,6 +378,15 @@ namespace PropHunt.Ui
                 $"<color=#bbbbbb>Props trouvés : {found}/{game.HidersTotal}   |   Temps restant : {FormatTime(game.TimeLeft)}</color>", _small);
 
             float bw = 230, gap = 30, bx = (w - bw * 2 - gap) / 2f;
+            if (game.OnlineSession)
+            {
+                if (game.IsOnlineHost)
+                {
+                    if (GUI.Button(new Rect((w - bw) / 2f, y + 120, bw, 50), "Nouvelle manche  <color=#bbbbbb>[E]</color>", _button)) game.Replay();
+                }
+                else GUI.Label(new Rect(0, y + 132, w, 30), "En attente de l'hôte...", _small);
+                return;
+            }
             if (GUI.Button(new Rect(bx, y + 120, bw, 50), "Rejouer  <color=#bbbbbb>[E]</color>", _button)) game.Replay();
             if (GUI.Button(new Rect(bx + bw + gap, y + 120, bw, 50), "Changer de rôle  <color=#bbbbbb>[R]</color>", _button)) game.OpenRoleMenu();
         }

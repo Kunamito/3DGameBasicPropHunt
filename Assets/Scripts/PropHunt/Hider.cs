@@ -24,6 +24,15 @@ namespace PropHunt.Hunt
 
         public void ResetHider() => Health = maxHealth;
 
+        public void ApplyNetworkHealth(float value)
+        {
+            float previous = Health;
+            Health = Mathf.Clamp(value, 0f, maxHealth);
+            if (Health >= previous) return;
+            Damaged?.Invoke(this, previous - Health);
+            if (Health <= 0f && previous > 0f) Eliminated?.Invoke(this);
+        }
+
         public void TakeDamage(float amount)
         {
             if (!IsAlive || amount <= 0f) return;

@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using PropHunt.Hunt;
 using PropHunt.Input;
 using PropHunt.Interaction;
 using PropHunt.Player;
 using PropHunt.Ui;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace PropHunt.Net
@@ -20,6 +22,11 @@ namespace PropHunt.Net
         public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
         public static NetworkPlayer Local { get; private set; }
 
+        public const byte RoleNone = 0;
+        public const byte RoleHunter = 1;
+        public const byte RoleHider = 2;
+        public const byte RoleSpectator = 3;
+
         static readonly Color[] Palette =
         {
             new Color(0.20f, 0.75f, 0.40f), new Color(0.90f, 0.30f, 0.30f),
@@ -35,7 +42,19 @@ namespace PropHunt.Net
         readonly NetworkVariable<bool> _crouched = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+        readonly NetworkVariable<byte> _role = new NetworkVariable<byte>(RoleNone);
+        readonly NetworkVariable<bool> _alive = new NetworkVariable<bool>(true);
+        readonly NetworkVariable<float> _hiderHealth = new NetworkVariable<float>(100f);
+        readonly NetworkVariable<float> _hunterHealth = new NetworkVariable<float>(100f);
+        readonly NetworkVariable<byte> _prop = new NetworkVariable<byte>(
+            255, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
         PlayerController _controller;
+        Hider _hider;
+        HunterController _hunterCtl;
+        PropDisguise _disguise;
+        CharacterController _cc;
+        NetworkTransform _netTransform;
         PlayerInputReader _input;
         PlayerInteractor _interactor;
         PlayerDebugHUD _hud;
@@ -43,6 +62,9 @@ namespace PropHunt.Net
 
         public PlayerInteractor Interactor => _interactor;
         public byte Slot => _slot.Value;
+        public byte Role => _role.Value;
+        public bool IsAliveFlag => _alive.Value;
+        public float HunterHealth => _hunterHealth.Value;
 
         void Awake()
         {
@@ -50,6 +72,12 @@ namespace PropHunt.Net
             _input = GetComponent<PlayerInputReader>();
             _interactor = GetComponent<PlayerInteractor>();
             _hud = GetComponent<PlayerDebugHUD>();
+            _hider = GetComponent<Hider>();
+            _hunterCtl = GetComponent<HunterController>();
+            _disguise = GetComponent<PropDisguise>();
+            _cc = GetComponent<CharacterController>();
+            _netTransform = GetComponent<NetworkTransform>();
+            if (GetComponent<TauntAbility>() == null) gameObject.AddComponent<TauntAbility>();
         }
 
         // ------------------------------------------------------------------ lookup helpers
@@ -91,13 +119,30 @@ namespace PropHunt.Net
             _slot.OnValueChanged += OnSlotChanged;
             ApplyColor();
 
+            _alive.OnValueChanged += OnAliveChanged;
+            _prop.OnValueChanged += OnPropChanged;
+            _hiderHealth.OnValueChanged += OnHiderHealthChanged;
+            _hunterHealth.OnValueChanged += OnHunterHealthChanged;
+            if (_hider != null) _hider.ApplyNetworkHealth(_hiderHealth.Value);
+            if (_hunterCtl != null) _hunterCtl.SetHealth(_hunterHealth.Value);
+
             if (IsOwner)
             {
                 Local = this;
                 BindLocalCamera();
+                if (_disguise != null)
+                {
+                    _disguise.Disguised += OnOwnerDisguised;
+                    _disguise.Revealed += OnOwnerRevealed;
+                }
+                if (PropHuntGameManager.Instance != null) PropHuntGameManager.Instance.BindLocalPlayer(gameObject);
             }
             else
             {
+                if (_hunterCtl != null) _hunterCtl.enabled = false;
+                var propHud = GetComponent<PropHunt.Ui.PropHuntHUD>();
+                if (propHud != null) propHud.enabled = false;
+                if (_disguise != null) _disguise.externallyDriven = true;
                 // Remote avatar: nothing local may drive it.
                 if (_controller != null) _controller.enabled = false;
                 if (_interactor != null) _interactor.enabled = false;
@@ -105,16 +150,31 @@ namespace PropHunt.Net
                 if (_input != null) _input.enabled = false;
                 _remoteHeight = _controller != null ? _controller.standHeight : 1.8f;
             }
+
+            ApplyAlive();
+            ApplyProp();
+            if (IsServer && PropHuntNetGame.Instance != null) PropHuntNetGame.Instance.ServerPlayerJoined(this);
         }
 
         public override void OnNetworkDespawn()
         {
             _slot.OnValueChanged -= OnSlotChanged;
+            _alive.OnValueChanged -= OnAliveChanged;
+            _prop.OnValueChanged -= OnPropChanged;
+            _hiderHealth.OnValueChanged -= OnHiderHealthChanged;
+            _hunterHealth.OnValueChanged -= OnHunterHealthChanged;
+            if (_disguise != null)
+            {
+                _disguise.Disguised -= OnOwnerDisguised;
+                _disguise.Revealed -= OnOwnerRevealed;
+            }
             All.Remove(this);
             if (Local == this) Local = null;
         }
 
         void OnSlotChanged(byte previous, byte current) => ApplyColor();
+
+        public void RebindCamera() => BindLocalCamera();
 
         void BindLocalCamera()
         {
@@ -137,6 +197,101 @@ namespace PropHunt.Net
             r.GetPropertyBlock(block);
             block.SetColor(BaseColorId, Palette[_slot.Value % Palette.Length]);
             r.SetPropertyBlock(block);
+        }
+
+        void OnAliveChanged(bool previous, bool current) => ApplyAlive();
+        void OnPropChanged(byte previous, byte current) => ApplyProp();
+        void OnHiderHealthChanged(float previous, float current) { if (_hider != null) _hider.ApplyNetworkHealth(current); }
+        void OnHunterHealthChanged(float previous, float current) { if (_hunterCtl != null) _hunterCtl.SetHealth(current); }
+
+        void OnOwnerDisguised(PropEntry entry)
+        {
+            if (!IsSpawned || !IsOwner || _disguise == null || _disguise.catalog == null) return;
+            int index = _disguise.catalog.props.IndexOf(entry);
+            _prop.Value = (byte)(index >= 0 ? index : 255);
+        }
+
+        void OnOwnerRevealed()
+        {
+            if (!IsSpawned || !IsOwner) return;
+            _prop.Value = 255;
+        }
+
+        void ApplyAlive()
+        {
+            bool alive = _alive.Value;
+            if (_controller != null && _controller.visual != null) _controller.visual.gameObject.SetActive(alive);
+            if (!alive && _disguise != null) _disguise.Reveal();
+            if (_cc != null) _cc.enabled = alive;
+            if (!alive && IsOwner && _controller != null) _controller.enabled = false;
+        }
+
+        void ApplyProp()
+        {
+            if (IsOwner || _disguise == null) return;
+            var catalog = _disguise.catalog;
+            int index = _prop.Value;
+            if (!_alive.Value || index == 255 || catalog == null || index >= catalog.props.Count) _disguise.Reveal();
+            else _disguise.Disguise(catalog.props[index]);
+        }
+
+        public void ServerBeginRound(byte role)
+        {
+            _role.Value = role;
+            _alive.Value = true;
+            _hiderHealth.Value = _hider != null ? _hider.maxHealth : 100f;
+            _hunterHealth.Value = _hunterCtl != null ? _hunterCtl.maxHealth : 100f;
+        }
+
+        public void ServerSetSpectator()
+        {
+            _role.Value = RoleSpectator;
+            _alive.Value = false;
+        }
+
+        public void ServerSetAlive(bool alive) => _alive.Value = alive;
+
+        public void ServerSetHiderHealth(float health) => _hiderHealth.Value = health;
+
+        public void ServerAddHunterHealth(float delta)
+        {
+            float max = _hunterCtl != null ? _hunterCtl.maxHealth : 100f;
+            _hunterHealth.Value = Mathf.Clamp(_hunterHealth.Value + delta, 0f, max);
+        }
+
+        [Rpc(SendTo.Owner)]
+        public void TeleportRpc(Vector3 position, Quaternion rotation)
+        {
+            if (_cc != null) _cc.enabled = false;
+            transform.SetPositionAndRotation(position, rotation);
+            if (_netTransform != null) _netTransform.Teleport(position, rotation, transform.localScale);
+            if (_cc != null) _cc.enabled = _alive.Value;
+        }
+
+        public void SendShot(Vector3 origin, Vector3 direction) => ShootRpc(origin, direction);
+
+        [Rpc(SendTo.Server)]
+        void ShootRpc(Vector3 origin, Vector3 direction, RpcParams rpcParams = default)
+        {
+            if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
+            if (PropHuntNetGame.Instance != null) PropHuntNetGame.Instance.ServerHandleShot(this, origin, direction);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        public void ShotFxRpc(Vector3 end, byte kind)
+        {
+            if (_hunterCtl == null) return;
+            _hunterCtl.ShowShot(end);
+            if (IsOwner) _hunterCtl.OnOnlineShotResult(kind);
+        }
+
+        public void SendTaunt(byte clip, float pitch) => TauntRpc(clip, pitch);
+
+        [Rpc(SendTo.Everyone)]
+        void TauntRpc(byte clip, float pitch)
+        {
+            var taunt = GetComponent<TauntAbility>();
+            if (taunt != null) taunt.PlayLocal(clip, pitch);
         }
 
         void Update()
