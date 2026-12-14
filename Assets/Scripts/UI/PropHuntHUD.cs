@@ -45,6 +45,7 @@ namespace PropHunt.Ui
         RoundPhase _lastPhase;
         TauntAbility _taunt;
         PropMorph _morph;
+        Hider _pokeWatched;
         public static int CrosshairFrame = -10;
         int _lastAlive = -1;
         float _lastHealth = -1f;
@@ -76,6 +77,7 @@ namespace PropHunt.Ui
             TrackPhase();
             TrackHiders();
             TrackHealth();
+            TrackPoke();
 
             _feed.RemoveAll(f => Time.time > f.until);
             while (_feed.Count > maxFeedLines) _feed.RemoveAt(0);
@@ -126,6 +128,27 @@ namespace PropHunt.Ui
                 else if (cur <= 0f) PushFeed("<color=#FF7070>Tu as été trouvé !</color>", feedLifetime);
             }
             _lastHealth = cur;
+        }
+
+        void TrackPoke()
+        {
+            Hider me = game.playerHider;
+            if (me == _pokeWatched) return;
+            if (_pokeWatched != null) _pokeWatched.Poked -= OnPlayerPoked;
+            _pokeWatched = me;
+            if (me != null) me.Poked += OnPlayerPoked;
+        }
+
+        void OnPlayerPoked(Hider hider)
+        {
+            ShowDamageFlash(0.2f);
+            PushFeed("<color=#FFB347>Un chasseur t'a touché !</color>", feedLifetime);
+            PlayerDebugHUD.ShowMessage("Un chasseur t'a touché ! Fuis !", 2f);
+        }
+
+        void OnDestroy()
+        {
+            if (_pokeWatched != null) _pokeWatched.Poked -= OnPlayerPoked;
         }
 
         void Announce(string text, float duration = 2.5f)
@@ -218,6 +241,26 @@ namespace PropHunt.Ui
             if (GUI.Button(new Rect(x + bw + gap, y, bw, bh),
                     "<size=26><b>CACHÉ</b></size>\n\nTransforme-toi en l'objet que tu vises et échappe au chasseur.\n\n<color=#bbbbbb>[2] ou [Y]</color>", _button))
                 game.ChooseRole(PlayerRole.Hider);
+
+            DrawDifficultySelector(y + bh + 46f);
+        }
+
+        void DrawDifficultySelector(float y)
+        {
+            float w = Screen.width;
+            int count = AIDifficulty.Count;
+            float bw = 150f, bh = 42f, gap = 12f;
+            float total = bw * count + gap * (count - 1);
+            float x = (w - total) / 2f;
+
+            GUI.Label(new Rect(0, y - 34f, w, 28f), "Difficulté de l'IA", _small);
+            for (int i = 0; i < count; i++)
+            {
+                bool selected = AIDifficulty.Index == i;
+                string label = AIDifficulty.Table.presets[i].label;
+                if (selected) label = "<b><color=#FFD36B>" + label + "</color></b>";
+                if (GUI.Button(new Rect(x + i * (bw + gap), y, bw, bh), label, _button)) AIDifficulty.Index = i;
+            }
         }
 
         void DrawHiding()

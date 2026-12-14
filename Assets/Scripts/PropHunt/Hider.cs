@@ -10,9 +10,22 @@ namespace PropHunt.Hunt
         public float maxHealth = 100f;
 
         public float Health { get; private set; }
+        public float LastDamageTime { get; private set; } = float.NegativeInfinity;
+        public bool IsExposed => Time.time < _exposedUntil;
         public bool IsAlive => Health > 0f;
         public PropDisguise Disguise { get; private set; }
 
+        float _exposedUntil;
+
+        public void Poke()
+        {
+            Expose(5f);
+            Poked?.Invoke(this);
+        }
+
+        public void Expose(float seconds) => _exposedUntil = Mathf.Max(_exposedUntil, Time.time + seconds);
+
+        public event Action<Hider> Poked;
         public event Action<Hider, float> Damaged;
         public event Action<Hider> Eliminated;
 
@@ -22,13 +35,20 @@ namespace PropHunt.Hunt
             Health = maxHealth;
         }
 
-        public void ResetHider() => Health = maxHealth;
+        public void ResetHider()
+        {
+            Health = maxHealth;
+            LastDamageTime = float.NegativeInfinity;
+            _exposedUntil = 0f;
+        }
 
         public void ApplyNetworkHealth(float value)
         {
             float previous = Health;
             Health = Mathf.Clamp(value, 0f, maxHealth);
             if (Health >= previous) return;
+            LastDamageTime = Time.time;
+            Expose(8f);
             Damaged?.Invoke(this, previous - Health);
             if (Health <= 0f && previous > 0f) Eliminated?.Invoke(this);
         }
@@ -37,6 +57,8 @@ namespace PropHunt.Hunt
         {
             if (!IsAlive || amount <= 0f) return;
             Health = Mathf.Max(0f, Health - amount);
+            LastDamageTime = Time.time;
+            Expose(8f);
             Damaged?.Invoke(this, amount);
             if (!IsAlive) Eliminated?.Invoke(this);
         }

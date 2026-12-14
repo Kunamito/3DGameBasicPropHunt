@@ -31,6 +31,8 @@ namespace PropHunt.Hunt
         {
             public PatrolState(HunterBot bot) : base(bot) { }
 
+            public override string Name => B.role == HunterRole.Sweeper ? "Patrol/Sweep" : "Patrol/Track";
+
             public override void Enter()
             {
                 B._agent.speed = B.patrolSpeed;
@@ -62,31 +64,58 @@ namespace PropHunt.Hunt
 
             public override void Tick()
             {
-                if (B.Arrived() || B.IsStuck()) B.GoSearch(Point, Mathf.Max(1, B.searchPoints - 2));
+                if (!B.Arrived() && !B.IsStuck()) return;
+                int points = B.role == HunterRole.Sweeper ? B.searchPoints : Mathf.Max(1, B.searchPoints - 2);
+                B.GoSearch(Point, points);
             }
         }
 
         sealed class InspectState : State
         {
+            enum Phase { Approach, Orbit, Poke }
+
+            const float Timeout = 14f;
+
             Transform _target;
             Hider _hider;
+            float _score;
+            float _best;
             float _timer;
+            float _phaseTimer;
+            float _nextRepath;
+            float _nextEvaluate;
+            float _angle;
+            float _direction;
+            float _radius;
+            Phase _phase;
 
             public InspectState(HunterBot bot) : base(bot) { }
 
-            public void Begin(Transform target, Hider hider)
+            public override string Name => "Inspect/" + _phase;
+
+            public Vector3 CenterPoint => _target != null ? _target.position : B.transform.position;
+
+            public void Begin(Transform target, Hider hider, float score)
             {
                 _target = target;
                 _hider = hider;
+                _score = score;
             }
 
             public override void Enter()
             {
                 _timer = 0f;
+                _phaseTimer = 0f;
+                _nextRepath = 0f;
+                _nextEvaluate = 0f;
+                _best = _score;
+                _phase = Phase.Approach;
+                _direction = Random.value < 0.5f ? -1f : 1f;
+                _radius = ComputeRadius();
                 B._agent.speed = B.patrolSpeed;
-                B._agent.stoppingDistance = B.inspectDistance * 0.8f;
+                B._agent.stoppingDistance = 0.3f;
                 B.ResetStuck();
-                if (_target != null) B._agent.SetDestination(_target.position);
+                if (_target != null) B.MoveTo(_target.position, 3f);
             }
 
             public override void Tick()
@@ -102,32 +131,149 @@ namespace PropHunt.Hunt
                     return;
                 }
 
-                Vector3 flat = _target.position - B.transform.position;
-                flat.y = 0f;
-                if (flat.magnitude > B.inspectDistance)
+                _timer += Time.deltaTime;
+                if (_timer > Timeout)
                 {
-                    if (B.IsStuck())
-                    {
-                        HunterIntel.Checked[_target] = _target.position;
-                        B.Patrol();
-                    }
+                    Finish();
                     return;
                 }
 
-                if (B._agent.hasPath) B._agent.ResetPath();
-                B.Face(_target.position);
-                _timer += Time.deltaTime;
-                if (_timer < B.inspectTime * (B.IsCautious ? 1.5f : 1f)) return;
+                Vector3 flat = _target.position - B.transform.position;
+                flat.y = 0f;
+                float distance = flat.magnitude;
 
-                HunterIntel.Checked[_target] = _target.position;
-                float chance = _hider != null ? B.suspectHiderChance : B.suspectDecoyChance;
-                if (B.IsCautious) chance *= B.cautiousSuspectMultiplier;
-                if (Random.value < chance && Time.time >= B._nextFire)
+                if (_phase == Phase.Approach) TickApproach(distance);
+                else if (_phase == Phase.Orbit) TickOrbit();
+                else TickPoke(distance);
+            }
+
+            void TickApproach(float distance)
+            {
+                if (distance > B.inspectDistance + _radius * 0.5f)
+                {
+                    if (Time.time >= _nextRepath)
+                    {
+                        _nextRepath = Time.time + 0.5f;
+                        B.MoveTo(_target.position, 3f);
+                    }
+                    if (B.IsStuck()) Finish();
+                    return;
+                }
+
+                _phase = Phase.Orbit;
+                _phaseTimer = 0f;
+                _angle = Mathf.Atan2(B.transform.position.z - _target.position.z, B.transform.position.x - _target.position.x);
+                B._agent.stoppingDistance = 0.1f;
+                B.ResetStuck();
+            }
+
+            void TickOrbit()
+            {
+                _phaseTimer += Time.deltaTime;
+                float orbitRadius = Mathf.Max(B.orbitRadius, _radius + 1.1f);
+                _angle += _direction * Time.deltaTime * B.patrolSpeed / orbitRadius;
+
+                if (Time.time >= _nextRepath)
+                {
+                    _nextRepath = Time.time + 0.2f;
+                    Vector3 c = _target.position;
+                    B.MoveTo(c + new Vector3(Mathf.Cos(_angle), 0f, Mathf.Sin(_angle)) * orbitRadius, 2.5f);
+                }
+
+                if (Time.time >= _nextEvaluate)
+                {
+                    _nextEvaluate = Time.time + B.scanInterval;
+                    float now = B.Suspicion(_target, _hider, 1f);
+                    if (now > _best) _best = now;
+                }
+
+                if (_phaseTimer < B.orbitTime * (B.IsCautious ? 1.4f : 1f)) return;
+                Decide();
+            }
+
+            void TickPoke(float distance)
+            {
+                _phaseTimer += Time.deltaTime;
+                float reach = B.pokeDistance + _radius;
+
+                if (distance > reach)
+                {
+                    if (Time.time >= _nextRepath)
+                    {
+                        _nextRepath = Time.time + 0.25f;
+                        B.MoveTo(_target.position, 2.5f);
+                    }
+                    if (_phaseTimer > 5f || B.IsStuck()) Finish();
+                    return;
+                }
+
+                B.Face(_target.position);
+                if (B._agent.hasPath) B._agent.ResetPath();
+
+                if (_hider != null && _hider.IsAlive)
+                {
+                    _hider.Poke();
+                    if (B.shareIntel) HunterIntel.ReportSighting(B, _hider, _hider.transform.position);
+                    HunterIntel.MarkChecked(_target);
+                    B.StartChase(_hider);
+                    return;
+                }
+                Finish();
+            }
+
+            void Decide()
+            {
+                float score = _best;
+                float shootChance;
+                if (score >= B.shootThreshold) shootChance = 0.85f;
+                else if (score >= B.pokeThreshold) shootChance = 0f;
+                else shootChance = B.suspectDecoyChance;
+                if (B.IsCautious) shootChance *= B.cautiousSuspectMultiplier;
+
+                if (Time.time >= B._nextFire && Random.value < shootChance)
                 {
                     Vector3 point = _hider != null ? AimPoint(_hider) : _target.position + Vector3.up * 0.5f;
                     B.Shoot(_hider, point, true);
+                    if (_hider != null && _hider.IsAlive)
+                    {
+                        if (B.shareIntel) HunterIntel.ReportSighting(B, _hider, _hider.transform.position);
+                        HunterIntel.MarkChecked(_target);
+                        B.StartChase(_hider);
+                        return;
+                    }
+                    Finish();
+                    return;
                 }
+
+                if (score >= B.pokeThreshold)
+                {
+                    _phase = Phase.Poke;
+                    _phaseTimer = 0f;
+                    _nextRepath = 0f;
+                    B._agent.stoppingDistance = 0.1f;
+                    B.ResetStuck();
+                    return;
+                }
+                Finish();
+            }
+
+            void Finish()
+            {
+                HunterIntel.MarkChecked(_target);
                 if (B._state == this) B.Patrol();
+            }
+
+            float ComputeRadius()
+            {
+                if (_target == null) return 0.5f;
+                var decoy = _target.GetComponent<PropDecoy>();
+                if (decoy != null) return decoy.Radius;
+                if (_hider != null && _hider.Disguise != null)
+                {
+                    Transform visual = _hider.Disguise.VisualTransform;
+                    if (visual != null && PropSignature.TryCompute(visual, out PropSignature signature)) return signature.Radius;
+                }
+                return 0.5f;
             }
         }
 
@@ -140,15 +286,19 @@ namespace PropHunt.Hunt
             float _lastSeen;
             float _strafe = 1f;
             float _strafeSwitch;
+            float _react;
 
             public ChaseState(HunterBot bot) : base(bot) { }
 
             public override string Name => "Chase/" + _style;
 
+            public Vector3 LastPos => _lastPos;
+
             public override void Enter()
             {
                 _lastSeen = Time.time;
                 _lastPos = Target != null ? Target.transform.position : B.transform.position;
+                _react = 0f;
                 B._agent.speed = B.chaseSpeed;
                 B._agent.stoppingDistance = 3f;
                 B.ResetStuck();
@@ -159,10 +309,12 @@ namespace PropHunt.Hunt
                 var h = Target;
                 if (!IsValid(h))
                 {
+                    B._aim = 0f;
                     B.GoSearch(_lastPos, B.searchPoints);
                     return;
                 }
 
+                float dt = Time.deltaTime;
                 Vector3 aim = AimPoint(h);
                 bool visible = B.CanSee(h.transform, aim);
                 if (visible)
@@ -170,12 +322,19 @@ namespace PropHunt.Hunt
                     _lastSeen = Time.time;
                     _lastPos = h.transform.position;
                     B._alert = 1f;
+                    _react += dt;
+                    B._aim = Mathf.Min(1f, B._aim + dt / Mathf.Max(0.1f, B.aimTime));
                     if (B.shareIntel) HunterIntel.ReportSighting(B, h, _lastPos);
                 }
-                else if (Time.time - _lastSeen > B.loseTargetTime)
+                else
                 {
-                    B.GoSearch(_lastPos, B.searchPoints);
-                    return;
+                    B._aim = Mathf.Max(0f, B._aim - dt * 1.5f);
+                    if (Time.time - _lastSeen > B.loseTargetTime)
+                    {
+                        B._aim = 0f;
+                        B.GoSearch(_lastPos, B.searchPoints);
+                        return;
+                    }
                 }
 
                 Vector3 pos = B.transform.position;
@@ -188,8 +347,16 @@ namespace PropHunt.Hunt
                 HunterBot partner = visible && B.shareIntel ? B.FindChasePartner(h) : null;
                 if (partner != null)
                 {
-                    _style = "Flank";
-                    dest = B.FlankPoint(targetPos, partner.transform.position);
+                    if (B.role == HunterRole.Sweeper)
+                    {
+                        _style = "CutOff";
+                        dest = B.CutOffPoint(targetPos, partner.transform.position);
+                    }
+                    else
+                    {
+                        _style = "Flank";
+                        dest = B.FlankPoint(targetPos, partner.transform.position);
+                    }
                     stop = 1.5f;
                 }
                 else if (visible && dist < B.strafeDistance)
@@ -208,7 +375,7 @@ namespace PropHunt.Hunt
                 else if (dist > B.rushDistance)
                 {
                     _style = "Rush";
-                    speed = B.chaseSpeed * 1.15f;
+                    speed = B.chaseSpeed * (B.role == HunterRole.Tracker ? 1.15f : 1.05f);
                     stop = 6f;
                 }
                 else
@@ -221,10 +388,11 @@ namespace PropHunt.Hunt
                 B._agent.stoppingDistance = stop;
                 if (!B.MoveTo(dest, 2.5f)) B.MoveTo(targetPos, 3f);
 
-                if (visible && dist <= B.engageDistance && Time.time >= B._nextFire)
+                if (visible && dist <= B.engageDistance && _react >= B.reactionTime && Time.time >= B._nextFire)
                 {
                     B.Face(targetPos);
-                    B.Shoot(h, aim, Random.value < B.HitChanceAt(dist));
+                    float chance = B.HitChance(h, dist);
+                    B.Shoot(h, aim, Random.value < chance, Mathf.Lerp(0.5f, 2.6f, 1f - chance));
                 }
             }
         }
@@ -237,6 +405,8 @@ namespace PropHunt.Hunt
             bool _scanning;
 
             public SearchState(HunterBot bot) : base(bot) { }
+
+            public Vector3 Center => _center;
 
             public void Setup(Vector3 center, int points)
             {
@@ -284,8 +454,14 @@ namespace PropHunt.Hunt
                 }
                 _left--;
                 B.ResetStuck();
-                Vector2 r = Random.insideUnitCircle * B.searchRadius;
-                if (!B.MoveTo(_center + new Vector3(r.x, 0f, r.y), 4f))
+
+                Vector3 point;
+                if (!SearchMemory.TryPickStaleNear(_center, B.searchRadius, B.transform.position, out point))
+                {
+                    Vector2 r = Random.insideUnitCircle * B.searchRadius;
+                    point = _center + new Vector3(r.x, 0f, r.y);
+                }
+                if (!B.MoveTo(point, 4f))
                 {
                     _scanning = true;
                     _wait = 0f;

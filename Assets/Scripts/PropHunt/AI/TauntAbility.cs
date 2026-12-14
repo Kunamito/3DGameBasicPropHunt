@@ -72,7 +72,7 @@ namespace PropHunt.Hunt
             else
             {
                 PlayLocal(clip, pitch);
-                NoiseSystem.Emit(transform.position, noiseRadius, false, gameObject, true);
+                NoiseSystem.Emit(transform.position, noiseRadius, false, gameObject, true, NoiseKind.Taunt);
             }
             PlayerDebugHUD.ShowMessage("Taunt !", 0.8f);
         }
@@ -84,7 +84,7 @@ namespace PropHunt.Hunt
             _source.PlayOneShot(_clips[Mathf.Clamp(clip, 0, _clips.Length - 1)], volume);
         }
 
-        static AudioClip Build(string clipName, float duration, Func<float, float> frequencyAt)
+        internal static AudioClip Build(string clipName, float duration, Func<float, float> frequencyAt)
         {
             const int rate = 44100;
             int count = (int)(duration * rate);

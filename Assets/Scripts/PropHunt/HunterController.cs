@@ -124,7 +124,7 @@ namespace PropHunt.Hunt
             if (interactor != null && interactor.Held != null) return;
             if (cameraTransform == null) return;
             _nextFire = Time.time + fireCooldown;
-            NoiseSystem.Emit(transform.position, 28f, true, gameObject);
+            NoiseSystem.Emit(transform.position, 28f, true, gameObject, false, NoiseKind.Shot);
 
             Vector3 origin = cameraTransform.position;
             Vector3 dir = cameraTransform.forward;

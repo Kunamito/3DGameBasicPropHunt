@@ -119,14 +119,24 @@ namespace PropHunt.Hunt
                     clone.name = hunterBot.name + " " + (i + 1);
                     _hunterBots.Add(clone);
                 }
-                foreach (var bot in _hunterBots)
+                for (int i = 0; i < _hunterBots.Count; i++)
                 {
+                    var bot = _hunterBots[i];
+                    bot.role = i % 2 == 0 ? HunterRole.Tracker : HunterRole.Sweeper;
                     _spawns[bot] = new Pose(bot.transform.position, bot.transform.rotation);
                     bot.Died += OnBotHunterDied;
                 }
             }
 
             if (bakeNavMeshOnStart && navSurface != null) BakeNavMesh();
+        }
+
+        Pose SpawnPose(Component c)
+        {
+            if (_spawns.TryGetValue(c, out Pose pose)) return pose;
+            pose = new Pose(c.transform.position, c.transform.rotation);
+            _spawns[c] = pose;
+            return pose;
         }
 
         void BindPlayerObject(GameObject p)
@@ -302,7 +312,7 @@ namespace PropHunt.Hunt
             SetCursorLocked(true);
 
             // Player back to spawn
-            if (playerMovement != null) TeleportPlayer(_spawns[playerMovement]);
+            if (playerMovement != null) TeleportPlayer(SpawnPose(playerMovement));
             if (playerHider != null)
             {
                 playerHider.ResetHider();
@@ -320,7 +330,7 @@ namespace PropHunt.Hunt
                 foreach (var bot in _hunterBots)
                 {
                     if (bot == null) continue;
-                    Pose p = _spawns[bot];
+                    Pose p = SpawnPose(bot);
                     bot.BeginRound(p.position, p.rotation, transform.position, _activeHiders);
                 }
             }
@@ -331,7 +341,7 @@ namespace PropHunt.Hunt
             {
                 HidersAlive++;
                 if (h == playerHider) continue;
-                Pose spawn = _spawns[h];
+                Pose spawn = SpawnPose(h);
                 h.gameObject.SetActive(true);
                 h.ResetHider();
                 if (h.Disguise != null) { h.Disguise.ResetState(); h.Disguise.allowDisguise = true; }

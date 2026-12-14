@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: AIDifficultyTable
+  m_EditorClassIdentifier: Assembly-CSharp:PropHunt.Hunt:AIDifficultyTable
+  presets:
+  - label: Facile
+    viewRangeMultiplier: 0.75
+    viewAngleMultiplier: 0.85
+    hearingMultiplier: 0.7
+    reactionTime: 0.7
+    suspicionBonus: -0.1
+    anomalyWeight: 0.3
+    aimTime: 1.1
+    hitChanceMultiplier: 0.7
+    fireCooldownMultiplier: 1.3
+    chaseSpeedMultiplier: 0.9
+    searchMemorySeconds: 40
+    recheckSeconds: 45
+    panicDistanceMultiplier: 0.8
+    fleeSpeedMultiplier: 0.9
+    noiseReactionMultiplier: 0.8
+    decoyTauntMultiplier: 0.6
+  - label: Normal
+    viewRangeMultiplier: 1
+    viewAngleMultiplier: 1
+    hearingMultiplier: 1
+    reactionTime: 0.35
+    suspicionBonus: 0
+    anomalyWeight: 0.45
+    aimTime: 0.7
+    hitChanceMultiplier: 1
+    fireCooldownMultiplier: 1
+    chaseSpeedMultiplier: 1
+    searchMemorySeconds: 70
+    recheckSeconds: 30
+    panicDistanceMultiplier: 1
+    fleeSpeedMultiplier: 1
+    noiseReactionMultiplier: 1
+    decoyTauntMultiplier: 1
+  - label: Difficile
+    viewRangeMultiplier: 1.2
+    viewAngleMultiplier: 1.1
+    hearingMultiplier: 1.25
+    reactionTime: 0.2
+    suspicionBonus: 0.1
+    anomalyWeight: 0.7
+    aimTime: 0.4
+    hitChanceMultiplier: 1.15
+    fireCooldownMultiplier: 0.85
+    chaseSpeedMultiplier: 1.1
+    searchMemorySeconds: 100
+    recheckSeconds: 18
+    panicDistanceMultiplier: 1.3
+    fleeSpeedMultiplier: 1.1
+    noiseReactionMultiplier: 1.3
+    decoyTauntMultiplier: 1.4
+  defaultIndex: 1

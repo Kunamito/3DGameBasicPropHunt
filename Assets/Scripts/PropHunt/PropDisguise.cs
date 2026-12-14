@@ -38,6 +38,10 @@ namespace PropHunt.Hunt
         public bool IsDisguised => _disguise != null;
         public PropEntry CurrentProp { get; private set; }
         public string MorphPath { get; private set; }
+        public Transform VisualTransform => _disguise != null ? _disguise.transform : null;
+        public float Speed { get; private set; }
+        public float LastMoveTime { get; private set; } = float.NegativeInfinity;
+        public bool RecentlyMoved(float window) => Time.time - LastMoveTime < window;
         /// <summary>0..1 progress towards the transformation (1 while disguised).</summary>
         public float IdleProgress => IsDisguised ? 1f : Mathf.Clamp01(_stillTimer / Mathf.Max(0.01f, idleDelay));
         /// <summary>Time.time of the last ChangeProp (lets an AI hunter notice a prop changing in front of it).</summary>
@@ -53,6 +57,7 @@ namespace PropHunt.Hunt
         bool _bodyOverridden;
         PropEntry _lastProp;
         Vector3 _lastPos;
+        Vector3 _speedPos;
         float _stillTimer;
 
         void Awake()
@@ -67,6 +72,13 @@ namespace PropHunt.Hunt
 
         void Update()
         {
+            float frameDt = Time.deltaTime;
+            if (frameDt > 0f)
+            {
+                Speed = (transform.position - _speedPos).magnitude / frameDt;
+                _speedPos = transform.position;
+                if (Speed > moveThreshold) LastMoveTime = Time.time;
+            }
             if (externallyDriven) return;
             if (manualMode)
             {
@@ -282,7 +294,7 @@ namespace PropHunt.Hunt
             return go;
         }
 
-        static bool TryGetLocalBounds(Transform root, out Bounds bounds)
+        public static bool TryGetLocalBounds(Transform root, out Bounds bounds)
         {
             bounds = default;
             bool has = false;
