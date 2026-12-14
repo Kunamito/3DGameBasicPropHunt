@@ -55,9 +55,37 @@ namespace PropHunt.Ui
         string _damageText;
         float _damageTextUntil;
 
+        static int _epoch;
+        int _builtEpoch = -1;
+        int _loggedEpoch = -1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            _epoch++;
+            _feed.Clear();
+            _hitMarkerUntil = 0f;
+            _damageFlashUntil = 0f;
+        }
+
+        bool StylesValid()
+        {
+            try
+            {
+                return _panel != null && _big != null && _title != null && _small != null && _button != null && _feedStyle != null && _huge != null
+                    && _small.fontSize == 16 && _small.alignment == TextAnchor.MiddleCenter
+                    && _button.fontSize == 18 && _button.wordWrap && _title.fontSize == 52;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         void InitStyles()
         {
-            if (_panel != null) return;
+            if (_builtEpoch == _epoch && StylesValid()) return;
+            bool rebuilt = _panel != null;
             _panel = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter, richText = true };
             _big = new GUIStyle(GUI.skin.label) { fontSize = 30, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = true, wordWrap = true };
             _title = new GUIStyle(_big) { fontSize = 52 };
@@ -65,6 +93,22 @@ namespace PropHunt.Ui
             _small = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, richText = true, wordWrap = true };
             _button = new GUIStyle(GUI.skin.button) { fontSize = 18, richText = true, wordWrap = true, alignment = TextAnchor.MiddleCenter };
             _feedStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleRight, richText = true };
+            _builtEpoch = _epoch;
+            if (rebuilt) Debug.LogWarning("[HUD] styles were stale and have been rebuilt");
+        }
+
+        void LogDrawState()
+        {
+            _loggedEpoch = _epoch;
+            var skin = GUI.skin;
+            Debug.Log("[HUD] draw state: enabled=" + GUI.enabled + " color=" + GUI.color + " content=" + GUI.contentColor + " background=" + GUI.backgroundColor +
+                      " identity=" + GUI.matrix.isIdentity + " skin=" + (skin != null ? skin.name : "null") +
+                      " small=" + _small.fontSize + "/" + _small.alignment + "/" + _small.wordWrap +
+                      " button=" + _button.fontSize + "/" + _button.alignment + "/" + _button.wordWrap + "/bg=" + (_button.normal.background != null) +
+                      " skinButtonBg=" + (skin != null && skin.button.normal.background != null) +
+                      " skinLabel=" + (skin != null ? skin.label.fontSize + "/" + skin.label.normal.textColor : "null") +
+                      " font=" + (skin != null && skin.font != null ? skin.font.name : "default") +
+                      " dpi=" + Screen.dpi + " screen=" + Screen.width + "x" + Screen.height);
         }
 
         // ------------------------------------------------------------------ tracking (once per frame)
@@ -170,6 +214,7 @@ namespace PropHunt.Ui
             if (game == null) game = PropHuntGameManager.Instance;
             if (game == null) return;
             InitStyles();
+            if (_loggedEpoch != _epoch && Event.current.type == EventType.Repaint) LogDrawState();
             GUI.depth = -10; // above the debug HUD
 
             switch (game.Phase)
