@@ -244,7 +244,7 @@ namespace PropHunt.Hunt
             if (TimeLeft > 0f) return;
 
             if (Phase == RoundPhase.Hiding) BeginHunt();
-            else EndRound(false, "Temps écoulé ! Les props ont gagné.");
+            else EndRound(false, "Time's up! The props win.");
         }
 
         // ------------------------------------------------------------------ role menu
@@ -352,7 +352,7 @@ namespace PropHunt.Hunt
                     h.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
             }
 
-            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "Les props se cachent..." : "Cache-toi ! Vise un objet et transforme-toi.", 2.5f);
+            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "The props are hiding..." : "Hide! Aim at an object and transform.", 2.5f);
         }
 
         void BeginHunt()
@@ -364,7 +364,7 @@ namespace PropHunt.Hunt
             if (!PlayerIsHunter)
                 foreach (var bot in _hunterBots)
                     if (bot != null && bot.isActiveAndEnabled) bot.Activate();
-            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "À toi de jouer : trouve les props !" : "Le chasseur arrive... ne bouge plus !", 2.5f);
+            PlayerDebugHUD.ShowMessage(PlayerIsHunter ? "Your turn: find the props!" : "The hunter is coming... stay still!", 2.5f);
         }
 
         void EndRound(bool hunterWon, string message)
@@ -388,7 +388,7 @@ namespace PropHunt.Hunt
             {
                 // Keep the player in the scene (the camera follows it), the round is lost
                 if (playerHider.Disguise != null) playerHider.Disguise.Reveal();
-                EndRound(true, "Le chasseur t'a trouvé ! Tu as perdu.");
+                EndRound(true, "The hunter found you! You lost.");
                 return;
             }
 
@@ -397,15 +397,15 @@ namespace PropHunt.Hunt
             if (Phase != RoundPhase.Hunting) return;
 
             if (HidersAlive == 0)
-                EndRound(true, "Tous les props ont été trouvés ! Le chasseur gagne.");
+                EndRound(true, "All props were found! The hunter wins.");
             else if (!PlayerIsHunter)
-                PlayerDebugHUD.ShowMessage($"Un autre prop a été éliminé ({HidersAlive} restants)", 2f);
+                PlayerDebugHUD.ShowMessage($"Another prop was eliminated ({HidersAlive} left)", 2f);
         }
 
         /// <summary>Player as a hider, already disguised: switch to another prop of the list.</summary>
         void OnPlayerHiderDamaged(Hider hider, float amount)
         {
-            if (hider.IsAlive) PlayerDebugHUD.ShowMessage($"Le chasseur t'a touché ! ({hider.Health:0} PV)", 1.5f);
+            if (hider.IsAlive) PlayerDebugHUD.ShowMessage($"The hunter hit you! ({hider.Health:0} HP)", 1.5f);
         }
 
         void StopHunterBots()
@@ -419,7 +419,7 @@ namespace PropHunt.Hunt
             if (Phase != RoundPhase.Hunting) return;
             foreach (var bot in _hunterBots)
                 if (bot != null && bot.gameObject.activeSelf && bot.IsAlive) return;
-            EndRound(false, "Les chasseurs se sont épuisés à tirer sur des objets ! Les props gagnent.");
+            EndRound(false, "The hunters ran out of health shooting at objects! The props win.");
         }
 
         void OnHunterDied()
@@ -427,8 +427,8 @@ namespace PropHunt.Hunt
             if (OnlineSession) return;
             if (Phase != RoundPhase.Hunting) return;
             EndRound(false, PlayerIsHunter
-                ? "Tu as perdu toute ta vie. Les props ont gagné."
-                : "Le chasseur s'est épuisé à tirer sur des objets ! Les props gagnent.");
+                ? "You lost all your health. The props win."
+                : "The hunter ran out of health shooting at objects! The props win.");
         }
 
         // ------------------------------------------------------------------ online
@@ -506,9 +506,9 @@ namespace PropHunt.Hunt
             else local.RebindCamera();
 
             if (phase == RoundPhase.Hiding)
-                PlayerDebugHUD.ShowMessage(hunter ? "Les props se cachent..." : "Cache-toi ! Vise un objet et transforme-toi.", 2.5f);
+                PlayerDebugHUD.ShowMessage(hunter ? "The props are hiding..." : "Hide! Aim at an object and transform.", 2.5f);
             else if (phase == RoundPhase.Hunting)
-                PlayerDebugHUD.ShowMessage(hunter ? "À toi de jouer : trouve les props !" : "Le chasseur arrive... ne bouge plus !", 2.5f);
+                PlayerDebugHUD.ShowMessage(hunter ? "Your turn: find the props!" : "The hunter is coming... stay still!", 2.5f);
         }
 
         void UpdateSpectate()

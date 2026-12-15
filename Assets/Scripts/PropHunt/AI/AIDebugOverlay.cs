@@ -100,7 +100,7 @@ namespace PropHunt.Hunt
             if (cam != null) DrawWorldLabels(cam);
             DrawPanel();
             DrawMinimap(cam);
-            GUI.Label(new Rect(10f, Screen.height - 26f, 400f, 22f), "F3 : AI debug");
+            GUI.Label(new Rect(10f, Screen.height - 26f, 400f, 22f), "F3: AI debug");
         }
 
         void DrawWorldLabels(Camera cam)
@@ -144,17 +144,17 @@ namespace PropHunt.Hunt
             }
 
             _text.Clear();
-            _text.Append("<b>IA : ").Append(AIDifficulty.Current.label).Append("</b>   carte : ").Append(MapMemory.Count)
-                .Append(" objets   fouillé : ").Append(Mathf.RoundToInt(_coverage * 100f)).Append(" %");
+            _text.Append("<b>AI: ").Append(AIDifficulty.Current.label).Append("</b>   map: ").Append(MapMemory.Count)
+                .Append(" objects   searched: ").Append(Mathf.RoundToInt(_coverage * 100f)).Append("%");
 
             foreach (var hunter in HunterBot.All)
             {
                 if (hunter == null) continue;
                 _text.Append("\n<color=#FF7B6B>").Append(hunter.name).Append(" [").Append(hunter.role).Append("]</color> ")
-                    .Append(hunter.StateLabel).Append("  alerte ").Append(hunter.Alertness.ToString("0.00"))
-                    .Append("  visée ").Append(hunter.AimProgress.ToString("0.00"));
-                _text.Append("\n   éval : ").Append(hunter.LastEvaluation);
-                _text.Append("\n   trans : ").Append(hunter.LastTransition);
+                    .Append(hunter.StateLabel).Append("  alert ").Append(hunter.Alertness.ToString("0.00"))
+                    .Append("  aim ").Append(hunter.AimProgress.ToString("0.00"));
+                _text.Append("\n   eval: ").Append(hunter.LastEvaluation);
+                _text.Append("\n   trans: ").Append(hunter.LastTransition);
             }
             foreach (var hider in HiderBot.All)
             {
@@ -177,7 +177,7 @@ namespace PropHunt.Hunt
 
             if (!SearchMemory.Ready)
             {
-                GUI.Label(map, "Pas de carte de fouille\n(aucun chasseur IA actif)", _style);
+                GUI.Label(map, "No search map\n(no AI hunter active)", _style);
                 return;
             }
 
@@ -228,7 +228,7 @@ namespace PropHunt.Hunt
                 DrawLine(p, p + new Vector2(forward.x, -forward.z).normalized * 14f, Color.white, 2f);
             }
 
-            GUI.Label(new Rect(map.x, map.yMax + 2f, map.width, 18f), "T traqueur  S fouilleur  bleu : caché  vert : zone fouillée", _style);
+            GUI.Label(new Rect(map.x, map.yMax + 2f, map.width, 18f), "T tracker  S sweeper  blue: hidden  green: searched area", _style);
         }
 
         void UpdateHeat()

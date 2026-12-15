@@ -420,7 +420,7 @@ namespace PropHunt.Hunt
 
             float noise = HuntRegistry.NoiseEvidence(position) * 0.3f;
             float score = Mathf.Clamp01(_suspicionBonus + memory + duplicate + context + movement + exposure + noise);
-            LastEvaluation = $"{CleanName(t)}: {score:0.00} (mém {memory:0.00} dbl {duplicate:0.00} ctx {context:0.00} mvt {movement:0.00} exp {exposure:0.00} bruit {noise:0.00})";
+            LastEvaluation = $"{CleanName(t)}: {score:0.00} (mem {memory:0.00} dup {duplicate:0.00} ctx {context:0.00} mov {movement:0.00} exp {exposure:0.00} noise {noise:0.00})";
             return score;
         }
 
@@ -520,31 +520,31 @@ namespace PropHunt.Hunt
             if (_state == _investigate)
             {
                 point = _investigate.Point;
-                label = "enquête";
+                label = "investigate";
                 return true;
             }
             if (_state == _search)
             {
                 point = _search.Center;
-                label = "fouille";
+                label = "search";
                 return true;
             }
             if (_state == _chase)
             {
                 point = _chase.LastPos;
-                label = "dernière position";
+                label = "last seen";
                 return true;
             }
             if (_state == _inspect)
             {
                 point = _inspect.CenterPoint;
-                label = "inspection";
+                label = "inspect";
                 return true;
             }
             if (_state == _patrol && _agent != null && _agent.hasPath)
             {
                 point = _agent.destination;
-                label = "patrouille";
+                label = "patrol";
                 return true;
             }
             return false;

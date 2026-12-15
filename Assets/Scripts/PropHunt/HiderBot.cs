@@ -182,7 +182,7 @@ namespace PropHunt.Hunt
             _nextDecoyTaunt = Time.time + 8f;
             _nextRestless = Time.time + Random.Range(25f, 45f);
             _nextShotReaction = 0f;
-            LastAction = "début de manche";
+            LastAction = "round start";
             if (!_agent.enabled) _agent.enabled = true;
             _agent.Warp(spawn);
             transform.rotation = rotation;
@@ -214,7 +214,7 @@ namespace PropHunt.Hunt
         {
             if (!hider.IsAlive) return;
             _alert = 1f;
-            LastAction = "touché : je fuis";
+            LastAction = "hit: fleeing";
             Flee();
         }
 
@@ -258,7 +258,7 @@ namespace PropHunt.Hunt
             }
             if (Random.value >= chance) return;
 
-            LastAction = "tir proche : je me déplace";
+            LastAction = "shot nearby: moving";
             GoTo(PickHidingSpot(true), HiderState.Sneaking);
         }
 
@@ -311,7 +311,7 @@ namespace PropHunt.Hunt
                 }
                 else if (Time.time - _lastSeenByHunter >= unseenBeforeSneak)
                 {
-                    LastAction = "perdu de vue : je me fais discret";
+                    LastAction = "lost sight: lying low";
                     GoTo(PickHidingSpot(true), HiderState.Sneaking);
                     return;
                 }
@@ -342,7 +342,7 @@ namespace PropHunt.Hunt
                     float distance = Vector3.Distance(transform.position, watcher.transform.position);
                     if (distance < _panicDistance)
                     {
-                        LastAction = "repéré de près : je fuis";
+                        LastAction = "spotted up close: fleeing";
                         Flee();
                         return;
                     }
@@ -379,7 +379,7 @@ namespace PropHunt.Hunt
             if (exposed) _alert = Mathf.Min(1f, _alert + 0.25f);
             if (exposed && distance < _panicDistance)
             {
-                LastAction = "chasseur trop près : je fuis";
+                LastAction = "hunter too close: fleeing";
                 Flee();
                 return;
             }
@@ -393,7 +393,7 @@ namespace PropHunt.Hunt
             if (_profile.Restless <= 0f || Time.time < _nextRestless) return;
             _nextRestless = Time.time + Random.Range(25f, 45f);
             if (hunterDistance < 24f) return;
-            LastAction = "bougeon : je change de coin";
+            LastAction = "restless: changing spot";
             GoTo(PickHidingSpot(true), HiderState.Sneaking);
         }
 
@@ -427,7 +427,7 @@ namespace PropHunt.Hunt
             _nextDecoyTaunt = Time.time + decoyTauntCooldown * Random.Range(0.8f, 1.4f);
             if (Random.value > chance || !_taunt.TryTaunt()) return false;
 
-            LastAction = "diversion pour " + threatened.name;
+            LastAction = "decoy for " + threatened.name;
             GoTo(PickHidingSpot(true), HiderState.Sneaking);
             return true;
         }
@@ -512,7 +512,7 @@ namespace PropHunt.Hunt
             BlendScore(transform.position, out PropDecoy pick);
             if (pick != null && _disguise.DisguiseAsScene(pick.transform, null))
             {
-                LastAction = "je me fonds : " + pick.name;
+                LastAction = "blending in: " + pick.name;
                 return;
             }
 

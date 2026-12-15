@@ -41,6 +41,9 @@ namespace PropHunt.Hunt
         public int hunterCount = 2;
         public int hiderCount = 4;
         public bool quitWhenDone = true;
+        public int roundCount = 3;
+        public int firstDifficulty;
+        public bool keepOverlay;
 
         public static string ReportPath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "AISimReport.txt"));
 
@@ -62,6 +65,7 @@ namespace PropHunt.Hunt
         int _originalDifficulty;
         int _errorCount;
         bool _finished;
+        bool _difficultyCaptured;
         float _startedAt;
 
         void OnEnable()
@@ -76,9 +80,21 @@ namespace PropHunt.Hunt
             NoiseSystem.Emitted -= OnNoise;
         }
 
+        public void ConfigureDemo()
+        {
+            timeScale = 2f;
+            huntTime = 90f;
+            roundCount = 1;
+            firstDifficulty = 1;
+            quitWhenDone = false;
+            keepOverlay = true;
+        }
+
         void OnDestroy()
         {
             Time.timeScale = 1f;
+            if (_difficultyCaptured) AIDifficulty.Index = _originalDifficulty;
+            if (keepOverlay) AIDebugOverlay.SetVisible(false);
             foreach (var material in _materials)
                 if (material != null) Destroy(material);
         }
@@ -87,6 +103,7 @@ namespace PropHunt.Hunt
         {
             _startedAt = Time.realtimeSinceStartup;
             _originalDifficulty = AIDifficulty.Index;
+            _difficultyCaptured = true;
             StartCoroutine(Run());
         }
 
@@ -94,7 +111,7 @@ namespace PropHunt.Hunt
         {
             if (_finished) return;
             if (Time.realtimeSinceStartup - _startedAt < realtimeLimit) return;
-            _errors.Add("Délai dépassé : la simulation ne s'est pas terminée à temps");
+            _errors.Add("Timeout: the simulation did not finish in time");
             _errorCount++;
             StopAllCoroutines();
             Finish(new List<RoundReport>());
@@ -133,12 +150,12 @@ namespace PropHunt.Hunt
             yield return null;
 
             var reports = new List<RoundReport>();
-            int rounds = Mathf.Min(3, AIDifficulty.Count);
+            int rounds = Mathf.Clamp(roundCount, 1, AIDifficulty.Count);
             for (int i = 0; i < rounds; i++)
             {
                 var report = new RoundReport();
                 reports.Add(report);
-                yield return RunRound(i, report);
+                yield return RunRound(Mathf.Clamp(firstDifficulty + i, 0, AIDifficulty.Count - 1), report);
                 yield return new WaitForSeconds(1f);
             }
 
@@ -225,7 +242,7 @@ namespace PropHunt.Hunt
             {
                 if (bot == null || !bot.gameObject.activeInHierarchy) continue;
                 Check(bot, bot.transform.position, bot.IsMoving, bot.name + " " + bot.State, report, now);
-                if (_actions.Count < 40) _actions.Add(bot.Personality + " : " + bot.LastAction);
+                if (_actions.Count < 40) _actions.Add(bot.Personality + ": " + bot.LastAction);
             }
         }
 
@@ -246,7 +263,7 @@ namespace PropHunt.Hunt
             if (now - anchor.Since < stuckLimit) return;
 
             report.Stuck++;
-            report.StuckDetails.Add($"{label} à {position.x:0.0},{position.z:0.0} depuis {now - anchor.Since:0.0}s");
+            report.StuckDetails.Add($"{label} at {position.x:0.0},{position.z:0.0} for {now - anchor.Since:0.0}s");
             anchor.Since = now;
         }
 
@@ -410,7 +427,7 @@ namespace PropHunt.Hunt
             var sb = new StringBuilder();
             sb.AppendLine("AI SIMULATION REPORT");
             sb.AppendLine($"hunters={hunterCount} hiders={hiderCount} timeScale={timeScale} hide={hideTime}s hunt={huntTime}s");
-            sb.AppendLine($"carte mémorisée : {MapMemory.Count} objets");
+            sb.AppendLine($"memorized map: {MapMemory.Count} objects");
 
             foreach (var r in reports)
             {
@@ -418,16 +435,16 @@ namespace PropHunt.Hunt
                 found += r.Found;
                 bool roundCoverage = r.EndedEarly || r.Coverage >= minCoverage;
                 coverageOk &= roundCoverage;
-                sb.AppendLine($"[{r.Difficulty}] durée={r.Duration:0}s trouvés={r.Found}/{hiderCount} couverture={r.Coverage * 100f:0}%{(roundCoverage ? "" : " (INSUFFISANT)")} " +
-                              $"inspections={r.Inspections} touchés={r.Pokes} tirs={r.Shots} taunts={r.Taunts} blocages={r.Stuck} chasseursMorts={r.HunterDeaths}{(r.EndedEarly ? " (tous trouvés)" : "")}");
-                foreach (var detail in r.StuckDetails) sb.AppendLine("   blocage : " + detail);
+                sb.AppendLine($"[{r.Difficulty}] duration={r.Duration:0}s found={r.Found}/{hiderCount} coverage={r.Coverage * 100f:0}%{(roundCoverage ? "" : " (TOO LOW)")} " +
+                              $"inspections={r.Inspections} pokes={r.Pokes} shots={r.Shots} taunts={r.Taunts} stuck={r.Stuck} hunterDeaths={r.HunterDeaths}{(r.EndedEarly ? " (all found)" : "")}");
+                foreach (var detail in r.StuckDetails) sb.AppendLine("   stuck: " + detail);
             }
 
-            sb.AppendLine("actions props : " + string.Join(" | ", _actions));
-            foreach (var error in _errors) sb.AppendLine("ERREUR : " + error);
+            sb.AppendLine("hider actions: " + string.Join(" | ", _actions));
+            foreach (var error in _errors) sb.AppendLine("ERROR: " + error);
 
             bool pass = reports.Count > 0 && _errorCount == 0 && stuck == 0 && coverageOk && found >= 1;
-            sb.Insert(0, (pass ? "PASS" : "FAIL") + " - erreurs=" + _errorCount + " blocages=" + stuck + " trouvés=" + found + "\n");
+            sb.Insert(0, (pass ? "PASS" : "FAIL") + " - errors=" + _errorCount + " stuck=" + stuck + " found=" + found + "\n");
 
             string text = sb.ToString();
             try
@@ -437,15 +454,18 @@ namespace PropHunt.Hunt
             }
             catch (System.Exception exception)
             {
-                Debug.LogWarning("[AISim] rapport non écrit : " + exception.Message);
+                Debug.LogWarning("[AISim] report not written: " + exception.Message);
             }
 
             Debug.Log("[AISim] " + text);
             AIDifficulty.Index = _originalDifficulty;
             Time.timeScale = 1f;
-            AIDebugOverlay.SetVisible(false);
-            HunterIntel.Clear();
-            SearchMemory.Clear();
+            if (!keepOverlay)
+            {
+                AIDebugOverlay.SetVisible(false);
+                HunterIntel.Clear();
+                SearchMemory.Clear();
+            }
 
 #if UNITY_EDITOR
             if (quitWhenDone) UnityEditor.EditorApplication.isPlaying = false;

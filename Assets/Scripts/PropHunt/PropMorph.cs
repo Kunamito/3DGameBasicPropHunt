@@ -63,7 +63,7 @@ namespace PropHunt.Hunt
             if (!Allowed || Time.time < _next) return;
             if (Target == null)
             {
-                PlayerDebugHUD.ShowMessage("Vise un objet pour te transformer", 1.5f);
+                PlayerDebugHUD.ShowMessage("Aim at an object to transform", 1.5f);
                 return;
             }
 
@@ -71,7 +71,7 @@ namespace PropHunt.Hunt
             if (path == null) return;
             if (!_disguise.DisguiseAsScene(Target, path)) return;
             _next = Time.time + cooldown;
-            PlayerDebugHUD.ShowMessage("Tu es maintenant : " + CleanName(Target.name), 1.5f);
+            PlayerDebugHUD.ShowMessage("You are now: " + CleanName(Target.name), 1.5f);
         }
 
         Transform FindTarget()
@@ -127,7 +127,7 @@ namespace PropHunt.Hunt
 
         public static string CleanName(string name)
         {
-            if (string.IsNullOrEmpty(name)) return "objet";
+            if (string.IsNullOrEmpty(name)) return "object";
             int paren = name.IndexOf(" (", System.StringComparison.Ordinal);
             if (paren > 0) name = name.Substring(0, paren);
             return name.Replace("_", " ").Trim();

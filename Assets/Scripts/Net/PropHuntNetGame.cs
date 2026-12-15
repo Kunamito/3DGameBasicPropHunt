@@ -91,10 +91,10 @@ namespace PropHunt.Net
         {
             switch (code)
             {
-                case ResultTimeOut: return "Temps écoulé ! Les props ont gagné.";
-                case ResultAllFound: return "Tous les props ont été trouvés ! Le chasseur gagne.";
-                case ResultHunterOut: return "Le chasseur s'est épuisé à tirer sur des objets ! Les props gagnent.";
-                case ResultHunterLeft: return "Le chasseur a quitté la partie. Les props gagnent.";
+                case ResultTimeOut: return "Time's up! The props win.";
+                case ResultAllFound: return "All props were found! The hunter wins.";
+                case ResultHunterOut: return "The hunter ran out of health shooting at objects! The props win.";
+                case ResultHunterLeft: return "The hunter left the game. The props win.";
                 default: return null;
             }
         }
@@ -155,7 +155,7 @@ namespace PropHunt.Net
 
             if (players.Count < minPlayers)
             {
-                NoticeRpc("Il faut au moins " + minPlayers + " joueurs pour lancer une manche");
+                NoticeRpc("At least " + minPlayers + " players are needed to start a round");
                 return;
             }
 

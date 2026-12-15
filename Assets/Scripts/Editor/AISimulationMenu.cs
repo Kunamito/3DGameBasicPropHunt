@@ -21,11 +21,16 @@ namespace PropHunt.AIEditor
         }
 
         [MenuItem("PropHunt/AI/Run Simulation")]
-        static void Run()
+        static void Run() => Launch(false);
+
+        [MenuItem("PropHunt/AI/Run Demo")]
+        static void RunDemo() => Launch(true);
+
+        static void Launch(bool demo)
         {
             if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                EditorUtility.DisplayDialog("Simulation IA", "Arrête d'abord le mode Play.", "OK");
+                EditorUtility.DisplayDialog("AI Simulation", "Exit Play Mode first.", "OK");
                 return;
             }
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -34,7 +39,8 @@ namespace PropHunt.AIEditor
             SessionState.SetBool(ActiveKey, true);
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            new GameObject("AI Simulation").AddComponent<AISimulationRunner>();
+            var runner = new GameObject("AI Simulation").AddComponent<AISimulationRunner>();
+            if (demo) runner.ConfigureDemo();
             EditorApplication.isPlaying = true;
         }
 
@@ -44,7 +50,7 @@ namespace PropHunt.AIEditor
             string path = AISimulationRunner.ReportPath;
             if (!File.Exists(path))
             {
-                EditorUtility.DisplayDialog("Simulation IA", "Aucun rapport pour l'instant. Lance PropHunt > AI > Run Simulation.", "OK");
+                EditorUtility.DisplayDialog("AI Simulation", "No report yet. Run PropHunt > AI > Run Simulation.", "OK");
                 return;
             }
             EditorUtility.OpenWithDefaultApp(path);

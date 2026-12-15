@@ -9,11 +9,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 624f07d4e338439d947bbcf88db4c71b, type: 3}
   m_Name: AIDifficultyTable
-  m_EditorClassIdentifier: Assembly-CSharp:PropHunt.Hunt:AIDifficultyTable
+  m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.AIDifficultyTable
   presets:
-  - label: Facile
+  - label: Easy
     viewRangeMultiplier: 0.75
     viewAngleMultiplier: 0.85
     hearingMultiplier: 0.7
@@ -47,7 +47,7 @@ MonoBehaviour:
     fleeSpeedMultiplier: 1
     noiseReactionMultiplier: 1
     decoyTauntMultiplier: 1
-  - label: Difficile
+  - label: Hard
     viewRangeMultiplier: 1.2
     viewAngleMultiplier: 1.1
     hearingMultiplier: 1.25
