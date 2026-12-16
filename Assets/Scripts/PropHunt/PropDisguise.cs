@@ -200,6 +200,17 @@ namespace PropHunt.Hunt
                 var renderer = filter.GetComponent<MeshRenderer>();
                 if (renderer == null || !renderer.enabled || filter.sharedMesh == null) continue;
 
+                // Static batching merges the meshes of all "Batching Static" objects into one big mesh baked in
+                // world space: sharedMesh then returns that combined mesh, not the prop's own one. Copying it
+                // gives an empty root and unrelated geometry floating around the player.
+                if (renderer.isPartOfStaticBatch)
+                {
+                    Debug.LogWarning("[PropHunt] '" + src.name + "' is static-batched, its mesh can't be copied. " +
+                                     "Untick 'Batching Static' on its prefab (menu PropHunt > Disable Batching Static On Prop Prefabs).", src);
+                    Destroy(go);
+                    return null;
+                }
+
                 var part = new GameObject(filter.name);
                 var pt = part.transform;
                 pt.SetParent(root, false);

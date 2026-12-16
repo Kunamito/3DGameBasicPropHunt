@@ -189,6 +189,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6494039128428572657}
+  - component: {fileID: 1005951132452467205}
   m_Layer: 0
   m_Name: Oak_Tree
   m_TagString: Untagged
@@ -213,3 +214,24 @@ Transform:
   - {fileID: 3139566679005331454}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &1005951132452467205
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7573243248953728172}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: -0.3925085, y: 6.951588, z: -1.023941}
+  m_Size: 16.315178
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.04
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4515746843799790220}
+    - renderer: {fileID: 7211214376552521271}
+  m_Enabled: 1
+  m_GlobalIlluminationLOD: 0

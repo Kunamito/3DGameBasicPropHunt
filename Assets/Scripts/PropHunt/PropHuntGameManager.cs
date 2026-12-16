@@ -151,6 +151,21 @@ namespace PropHunt.Hunt
             if (playerHunter != null) playerHunter.Died += OnHunterDied;
         }
 
+        /// <summary>
+        /// Spawn pose of a pawn/bot, registering its current pose if it was never recorded
+        /// (e.g. player pawn bound after Awake, or session was online when Awake ran and
+        /// returned early). Avoids KeyNotFoundException in StartRound.
+        /// </summary>
+        Pose GetSpawn(Component c)
+        {
+            if (!_spawns.TryGetValue(c, out Pose pose))
+            {
+                pose = new Pose(c.transform.position, c.transform.rotation);
+                _spawns[c] = pose;
+            }
+            return pose;
+        }
+
         void UnbindPlayerObject()
         {
             if (playerHider != null)
@@ -302,7 +317,7 @@ namespace PropHunt.Hunt
             SetCursorLocked(true);
 
             // Player back to spawn
-            if (playerMovement != null) TeleportPlayer(_spawns[playerMovement]);
+            if (playerMovement != null) TeleportPlayer(GetSpawn(playerMovement));
             if (playerHider != null)
             {
                 playerHider.ResetHider();
@@ -320,7 +335,7 @@ namespace PropHunt.Hunt
                 foreach (var bot in _hunterBots)
                 {
                     if (bot == null) continue;
-                    Pose p = _spawns[bot];
+                    Pose p = GetSpawn(bot);
                     bot.BeginRound(p.position, p.rotation, transform.position, _activeHiders);
                 }
             }
@@ -331,7 +346,7 @@ namespace PropHunt.Hunt
             {
                 HidersAlive++;
                 if (h == playerHider) continue;
-                Pose spawn = _spawns[h];
+                Pose spawn = GetSpawn(h);
                 h.gameObject.SetActive(true);
                 h.ResetHider();
                 if (h.Disguise != null) { h.Disguise.ResetState(); h.Disguise.allowDisguise = true; }

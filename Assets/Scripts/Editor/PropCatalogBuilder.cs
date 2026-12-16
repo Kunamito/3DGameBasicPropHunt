@@ -16,12 +16,6 @@ namespace PropHunt.EditorTools
         public const string PrefabFolder = "Assets/Prefabs";
         public const string CatalogPath = "Assets/PropHunt/PropCatalog.asset";
 
-        [MenuItem("PropHunt/Rebuild Prop Catalog From Prefabs")]
-        public static void RebuildMenu()
-        {
-            RebuildFromPrefabs();
-        }
-
         public static PropCatalog RebuildFromPrefabs()
         {
             PropCatalog catalog = AssetDatabase.LoadAssetAtPath<PropCatalog>(CatalogPath);

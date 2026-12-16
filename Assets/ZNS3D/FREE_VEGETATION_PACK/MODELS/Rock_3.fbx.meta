@@ -1,7 +1,14 @@
 fileFormatVersion: 2
 guid: d59c3ce92ac912a4cb790822a204dc85
+AssetOrigin:
+  serializedVersion: 1
+  productId: 404640
+  packageName: FREE 3D VEGETATION PACK
+  packageVersion: 1.0
+  assetPath: Assets/ZNS3D/FREE_VEGETATION_PACK/MODELS/Rock_3.fbx
+  uploadId: 987176
 ModelImporter:
-  serializedVersion: 24501
+  serializedVersion: 24600
   internalIDToNameTable: []
   externalObjects: {}
   materials:
@@ -31,7 +38,7 @@ ModelImporter:
     extraExposedTransformPaths: []
     extraUserProperties: []
     clipAnimations: []
-    isReadable: 0
+    isReadable: 1
   meshes:
     lODScreenPercentages: []
     globalScale: 1
@@ -39,6 +46,8 @@ ModelImporter:
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
+    preBakeConvexCollisionMesh: 0
+    preBakeTriangleCollisionMesh: 0
     importPhysicalCameras: 1
     importVisibility: 1
     importBlendShapes: 1
@@ -112,10 +121,3 @@ ModelImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 404640
-  packageName: FREE 3D VEGETATION PACK
-  packageVersion: 1.0
-  assetPath: Assets/ZNS3D/FREE_VEGETATION_PACK/MODELS/Rock_3.fbx
-  uploadId: 987176
