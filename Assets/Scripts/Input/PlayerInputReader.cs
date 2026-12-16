@@ -29,6 +29,16 @@ namespace PropHunt.Input
         public InputAction MenuAction { get; private set; }
         public InputAction ChangePropAction { get; private set; }
         public InputAction TauntAction { get; private set; }
+        public InputAction ZoomAction { get; private set; }
+        public InputAction CameraViewAction { get; private set; }
+        public InputAction ThrowGrenadeAction { get; private set; }
+        public InputAction NextGrenadeAction { get; private set; }
+        public InputAction InventoryAction { get; private set; }
+        public InputAction PauseAction { get; private set; }
+        public InputAction LockPropAction { get; private set; }
+        public InputAction ViewPrevHiderAction { get; private set; }
+        public InputAction ViewNextHiderAction { get; private set; }
+        public InputAction ViewSelfAction { get; private set; }
 
         [Header("Look sensitivity")]
         public float mouseSensitivity = 0.12f;
@@ -40,6 +50,7 @@ namespace PropHunt.Input
         public bool JumpHeld => JumpAction.IsPressed();
         public bool SprintHeld => SprintAction.IsPressed();
         public bool CrouchHeld => CrouchAction.IsPressed();
+        public bool ZoomHeld => ZoomAction.IsPressed();
 
         public event Action JumpPressed;
         public event Action JumpReleased;
@@ -50,6 +61,14 @@ namespace PropHunt.Input
         public event Action MenuPressed;
         public event Action ChangePropPressed;
         public event Action TauntPressed;
+        public event Action CameraViewPressed;
+        public event Action NextGrenadePressed;
+        public event Action InventoryPressed;
+        public event Action PausePressed;
+        public event Action LockPropPressed;
+        public event Action ViewPrevHiderPressed;
+        public event Action ViewNextHiderPressed;
+        public event Action ViewSelfPressed;
 
         public string CurrentDevice { get; private set; } = "Keyboard&Mouse";
 
@@ -80,6 +99,18 @@ namespace PropHunt.Input
             MenuAction = AddButton("Menu", "<Keyboard>/tab", "<Gamepad>/start");
             ChangePropAction = AddButton("ChangeProp", "<Keyboard>/f", "<Gamepad>/buttonNorth");
             TauntAction = AddButton("Taunt", "<Keyboard>/t", "<Gamepad>/dpad/down");
+            ZoomAction = AddButton("Zoom", "<Mouse>/rightButton", "<Gamepad>/leftTrigger");
+            CameraViewAction = AddButton("CameraView", "<Keyboard>/v", "<Gamepad>/rightStickPress");
+            ThrowGrenadeAction = AddButton("ThrowGrenade", "<Keyboard>/g", "<Gamepad>/dpad/up");
+            NextGrenadeAction = AddButton("NextGrenade", "<Keyboard>/x", "<Gamepad>/dpad/right");
+            InventoryAction = AddButton("Inventory", "<Keyboard>/b", "<Gamepad>/dpad/left");
+            PauseAction = AddButton("Pause", "<Keyboard>/escape", "<Gamepad>/select");
+            // Same key as crouch: it only locks while disguised as an object (crouching is useless then)
+            LockPropAction = AddButton("LockProp", "<Keyboard>/leftCtrl", "<Gamepad>/buttonEast");
+            // No free gamepad button left: assignable from the controls menu
+            ViewPrevHiderAction = AddButton("ViewPrevHider", "<Keyboard>/u", null);
+            ViewNextHiderAction = AddButton("ViewNextHider", "<Keyboard>/o", null);
+            ViewSelfAction = AddButton("ViewSelf", "<Keyboard>/i", null);
 
             JumpAction.performed += _ => JumpPressed?.Invoke();
             JumpAction.canceled += _ => JumpReleased?.Invoke();
@@ -90,6 +121,14 @@ namespace PropHunt.Input
             MenuAction.performed += _ => MenuPressed?.Invoke();
             ChangePropAction.performed += _ => ChangePropPressed?.Invoke();
             TauntAction.performed += _ => TauntPressed?.Invoke();
+            CameraViewAction.performed += _ => CameraViewPressed?.Invoke();
+            NextGrenadeAction.performed += _ => NextGrenadePressed?.Invoke();
+            InventoryAction.performed += _ => InventoryPressed?.Invoke();
+            PauseAction.performed += _ => PausePressed?.Invoke();
+            LockPropAction.performed += _ => LockPropPressed?.Invoke();
+            ViewPrevHiderAction.performed += _ => ViewPrevHiderPressed?.Invoke();
+            ViewNextHiderAction.performed += _ => ViewNextHiderPressed?.Invoke();
+            ViewSelfAction.performed += _ => ViewSelfPressed?.Invoke();
 
             Map.actionTriggered += ctx => TrackDevice(ctx.control);
 
@@ -100,7 +139,7 @@ namespace PropHunt.Input
         {
             var action = Map.AddAction(name, InputActionType.Button);
             action.AddBinding(keyboardPath, groups: "Keyboard&Mouse");
-            action.AddBinding(gamepadPath, groups: "Gamepad");
+            action.AddBinding(gamepadPath ?? string.Empty, groups: "Gamepad"); // empty = not assigned yet
             return action;
         }
 
@@ -165,7 +204,7 @@ namespace PropHunt.Input
             {
                 var b = action.bindings[i];
                 if (b.isComposite || b.isPartOfComposite) continue;
-                bool isPad = b.effectivePath.StartsWith("<Gamepad>");
+                bool isPad = string.IsNullOrEmpty(b.groups) ? b.effectivePath.StartsWith("<Gamepad>") : b.groups.Contains("Gamepad");
                 if (isPad == gamepad) return i;
             }
             return -1;
@@ -174,7 +213,9 @@ namespace PropHunt.Input
         public string GetBindingLabel(InputAction action, bool gamepad)
         {
             int i = FindBindingIndex(action, gamepad);
-            return i < 0 ? "-" : action.GetBindingDisplayString(i);
+            if (i < 0) return "-";
+            string label = action.GetBindingDisplayString(i);
+            return string.IsNullOrEmpty(label) ? "-" : label;
         }
 
         public void ResetBindings()

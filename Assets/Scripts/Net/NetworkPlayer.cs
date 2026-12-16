@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PropHunt.Grenades;
 using PropHunt.Hunt;
 using PropHunt.Input;
 using PropHunt.Interaction;
@@ -49,6 +50,15 @@ namespace PropHunt.Net
         readonly NetworkVariable<float> _hunterHealth = new NetworkVariable<float>(100f);
         readonly NetworkVariable<FixedString128Bytes> _morph = new NetworkVariable<FixedString128Bytes>(
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        // Written by the owner: where its camera looks (yaw, pitch). Used by the TV to show this player's view.
+        readonly NetworkVariable<Vector2> _aim = new NetworkVariable<Vector2>(
+            Vector2.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        // Written by the host only: grenades left (decoy, flash, smoke). The host validates every throw.
+        readonly NetworkVariable<byte> _decoys = new NetworkVariable<byte>(2);
+        readonly NetworkVariable<byte> _flashes = new NetworkVariable<byte>(2);
+        readonly NetworkVariable<byte> _smokes = new NetworkVariable<byte>(2);
+        float _nextAimSync;
+        float _nextGrenade;
 
         PlayerController _controller;
         Hider _hider;
@@ -66,6 +76,9 @@ namespace PropHunt.Net
         public byte Role => _role.Value;
         public bool IsAliveFlag => _alive.Value;
         public float HunterHealth => _hunterHealth.Value;
+        public string DisplayName => "Player " + (_slot.Value + 1);
+        /// <summary>Camera direction of this player (replicated), for the TV.</summary>
+        public Quaternion AimRotation => Quaternion.Euler(_aim.Value.y, _aim.Value.x, 0f);
 
         void Awake()
         {
@@ -80,6 +93,8 @@ namespace PropHunt.Net
             _netTransform = GetComponent<NetworkTransform>();
             if (GetComponent<TauntAbility>() == null) gameObject.AddComponent<TauntAbility>();
             if (GetComponent<PropMorph>() == null) gameObject.AddComponent<PropMorph>();
+            if (GetComponent<GrenadeInventory>() == null) gameObject.AddComponent<GrenadeInventory>();
+            if (GetComponent<PropHunt.Ui.PauseMenu>() == null) gameObject.AddComponent<PropHunt.Ui.PauseMenu>();
         }
 
         // ------------------------------------------------------------------ lookup helpers
@@ -157,7 +172,10 @@ namespace PropHunt.Net
             }
 
             ApplyAlive();
+            // Joining a running game: show the current props without the transformation puff
+            if (_disguise != null) _disguise.SuppressFx = true;
             ApplyProp();
+            if (_disguise != null) _disguise.SuppressFx = false;
             if (IsServer && PropHuntNetGame.Instance != null) PropHuntNetGame.Instance.ServerPlayerJoined(this);
         }
 
@@ -271,6 +289,52 @@ namespace PropHunt.Net
             _hunterHealth.Value = _hunterCtl != null ? _hunterCtl.maxHealth : 100f;
         }
 
+        // ------------------------------------------------------------------ grenades (skill 17, host authoritative)
+
+        public int GrenadeCount(GrenadeType type) => GrenadeVar(type).Value;
+
+        NetworkVariable<byte> GrenadeVar(GrenadeType type) =>
+            type == GrenadeType.Decoy ? _decoys : type == GrenadeType.Flash ? _flashes : _smokes;
+
+        public void ServerResetGrenades()
+        {
+            foreach (var t in GrenadeDefinition.AllTypes)
+                GrenadeVar(t).Value = (byte)Mathf.Clamp(GrenadeDefinition.Get(t).startCount, 0, 255);
+        }
+
+        public void SendGrenade(GrenadeType type, Vector3 origin, Vector3 velocity) => ThrowGrenadeRpc((byte)type, origin, velocity);
+
+        [Rpc(SendTo.Server)]
+        void ThrowGrenadeRpc(byte type, Vector3 origin, Vector3 velocity, RpcParams rpcParams = default)
+        {
+            if (rpcParams.Receive.SenderClientId != OwnerClientId || type > 2) return;
+            var net = PropHuntNetGame.Instance;
+            if (net == null || !_alive.Value) return;
+            bool hiding = net.Phase == RoundPhase.Hiding && _role.Value == RoleHider;
+            if (net.Phase != RoundPhase.Hunting && !hiding) return;
+            if (Time.time < _nextGrenade) return;
+
+            var kind = (GrenadeType)type;
+            var count = GrenadeVar(kind);
+            if (count.Value == 0) return;
+            // Sanity checks: thrown from the player, at a normal speed
+            if (Vector3.Distance(origin, transform.position + Vector3.up * 1.5f) > 3f) return;
+            float maxSpeed = GrenadeDefinition.Get(kind).throwSpeed * 1.2f;
+            if (velocity.magnitude > maxSpeed) velocity = velocity.normalized * maxSpeed;
+
+            _nextGrenade = Time.time + 0.5f;
+            count.Value--;
+            LaunchGrenadeRpc(type, origin, velocity, Random.Range(0, int.MaxValue));
+        }
+
+        /// <summary>Same launch values on every machine: the flight is deterministic (GrenadeProjectile).</summary>
+        [Rpc(SendTo.Everyone)]
+        void LaunchGrenadeRpc(byte type, Vector3 origin, Vector3 velocity, int seed)
+        {
+            GrenadeProjectile.Launch((GrenadeType)type, origin, velocity, gameObject, seed);
+            if (IsServer) NoiseSystem.Emit(transform.position, 6f, false, gameObject);
+        }
+
         public void ServerSetSpectator()
         {
             _role.Value = RoleSpectator;
@@ -328,6 +392,19 @@ namespace PropHunt.Net
 
             if (IsOwner)
             {
+                // Camera direction for the TV, ~10 times per second when it changes
+                var cam = Camera.main;
+                if (cam != null && Time.unscaledTime >= _nextAimSync)
+                {
+                    Vector3 e = cam.transform.eulerAngles;
+                    var aim = new Vector2(e.y, e.x > 180f ? e.x - 360f : e.x);
+                    if ((aim - _aim.Value).sqrMagnitude > 1f)
+                    {
+                        _aim.Value = aim;
+                        _nextAimSync = Time.unscaledTime + 0.1f;
+                    }
+                }
+
                 bool crouched = _controller.State == MovementState.Sliding ||
                                 (_controller.Mode == MovementMode.Crouch && _controller.State != MovementState.Swimming);
                 if (_crouched.Value != crouched) _crouched.Value = crouched;

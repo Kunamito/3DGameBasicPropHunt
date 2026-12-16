@@ -28,6 +28,10 @@ namespace PropHunt.Hunt
         public event Action<Hider> Poked;
         public event Action<Hider, float> Damaged;
         public event Action<Hider> Eliminated;
+        /// <summary>Any hider eliminated (used by the round statistics).</summary>
+        public static event Action<Hider> AnyEliminated;
+        /// <summary>Name of the last hunter that damaged this hider.</summary>
+        public string LastAttacker { get; private set; }
 
         void Awake()
         {
@@ -40,6 +44,7 @@ namespace PropHunt.Hunt
             Health = maxHealth;
             LastDamageTime = float.NegativeInfinity;
             _exposedUntil = 0f;
+            LastAttacker = null;
         }
 
         public void ApplyNetworkHealth(float value)
@@ -50,17 +55,26 @@ namespace PropHunt.Hunt
             LastDamageTime = Time.time;
             Expose(8f);
             Damaged?.Invoke(this, previous - Health);
-            if (Health <= 0f && previous > 0f) Eliminated?.Invoke(this);
+            if (Health <= 0f && previous > 0f)
+            {
+                Eliminated?.Invoke(this);
+                AnyEliminated?.Invoke(this);
+            }
         }
 
-        public void TakeDamage(float amount)
+        public void TakeDamage(float amount, string attacker = null)
         {
             if (!IsAlive || amount <= 0f) return;
+            if (!string.IsNullOrEmpty(attacker)) LastAttacker = attacker;
             Health = Mathf.Max(0f, Health - amount);
             LastDamageTime = Time.time;
             Expose(8f);
             Damaged?.Invoke(this, amount);
-            if (!IsAlive) Eliminated?.Invoke(this);
+            if (!IsAlive)
+            {
+                Eliminated?.Invoke(this);
+                AnyEliminated?.Invoke(this);
+            }
         }
     }
 }

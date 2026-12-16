@@ -33,6 +33,10 @@ namespace PropHunt.Player
         public float deceleration = 40f;
         [Range(0f, 1f)] public float airControl = 0.35f;
         public float rotationSpeed = 720f;
+        [Tooltip("Set by the camera: face the camera direction (first person / aiming) instead of the movement direction")]
+        public bool alignToCamera;
+        /// <summary>Ignores movement and keeps position + rotation (hider locked in place, or watching another hider).</summary>
+        public bool HoldPosition { get; set; }
 
         [Header("Jump (12)")]
         public float gravity = -25f;
@@ -158,6 +162,11 @@ namespace PropHunt.Player
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            if (HoldPosition)
+            {
+                _velocity = Vector3.zero;
+                return;
+            }
 
             _inputDir = CameraRelative(input.Move);
             _jumpBufferTimer -= dt;
@@ -474,6 +483,11 @@ namespace PropHunt.Player
 
         void FaceDirection(Vector3 dir, float dt)
         {
+            if (alignToCamera && cameraTransform != null)
+            {
+                transform.rotation = Quaternion.Euler(0f, cameraTransform.eulerAngles.y, 0f);
+                return;
+            }
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.01f) return;
             Quaternion target = Quaternion.LookRotation(dir.normalized, Vector3.up);

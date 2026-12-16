@@ -1,4 +1,5 @@
 using System;
+using PropHunt.Core;
 using PropHunt.Player;
 using UnityEngine;
 
@@ -47,6 +48,11 @@ namespace PropHunt.Hunt
         /// <summary>Time.time of the last ChangeProp (lets an AI hunter notice a prop changing in front of it).</summary>
         public float LastChangeTime { get; private set; } = float.NegativeInfinity;
         public bool CanChangeProp => IsDisguised && Time.time >= LastChangeTime + changeCooldown;
+
+        [Tooltip("Small smoke puff each time the hider changes object (skill 35)")]
+        public bool morphPuff = true;
+        /// <summary>Set while showing the state of a player that was already disguised (late join): no puff.</summary>
+        public bool SuppressFx { get; set; }
 
         public event Action<PropEntry> Disguised;
         public event Action Revealed;
@@ -127,6 +133,7 @@ namespace PropHunt.Hunt
 
             SetHumanVisible(false);
             if (bodyCollider != null && bodyCollider is not CharacterController) bodyCollider.enabled = false;
+            PlayPuff();
             Disguised?.Invoke(entry);
         }
 
@@ -173,8 +180,20 @@ namespace PropHunt.Hunt
             SetHumanVisible(false);
             if (bodyCollider != null && bodyCollider is not CharacterController) bodyCollider.enabled = false;
             FitBody(worldBounds);
+            PlayPuff();
             Disguised?.Invoke(CurrentProp);
             return true;
+        }
+
+        // Skill 35: puff of smoke hiding the transformation. On remote machines this runs when the replicated
+        // prop of the player changes (NetworkPlayer._morph), so everybody sees it (skill 47).
+        void PlayPuff()
+        {
+            if (!morphPuff || SuppressFx || _disguise == null) return;
+            float size = 1f;
+            if (TryGetLocalBounds(_disguise.transform, out Bounds b))
+                size = Mathf.Clamp(Vector3.Scale(b.size, _disguise.transform.lossyScale).magnitude * 0.6f, 0.6f, 2.2f);
+            FxLibrary.MorphPuff(transform.position, size);
         }
 
         void FitBody(Bounds worldBounds)
