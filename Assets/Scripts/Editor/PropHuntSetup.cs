@@ -54,6 +54,10 @@ namespace PropHunt.EditorTools
 
             var old = GameObject.Find("PropHunt");
             if (old != null) Undo.DestroyObjectImmediate(old);
+            foreach (var oldManager in Object.FindObjectsByType<PropHuntGameManager>(FindObjectsInactive.Include))
+                Undo.DestroyObjectImmediate(oldManager);
+            foreach (var oldHud in Object.FindObjectsByType<PropHuntHUD>(FindObjectsInactive.Include))
+                Undo.DestroyObjectImmediate(oldHud);
 
             Vector3 center = new Vector3(player.transform.position.x, 0f, player.transform.position.z);
             var root = new GameObject("PropHunt");
@@ -132,59 +136,7 @@ namespace PropHunt.EditorTools
         static PropCatalog CreatePropsAndCatalog()
         {
             EnsureFolders();
-            var entries = new List<PropEntry>
-            {
-                Prop("Crate", "Crate", go =>
-                    Part(go, PrimitiveType.Cube, new Vector3(0, 0.4f, 0), new Vector3(0.8f, 0.8f, 0.8f), Mat("Prop_Wood", new Color(0.6f, 0.4f, 0.2f)))),
-                Prop("Barrel", "Barrel", go =>
-                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 0.45f, 0), new Vector3(0.6f, 0.45f, 0.6f), Mat("Prop_Barrel", new Color(0.65f, 0.15f, 0.12f)))),
-                Prop("Ball", "BigBall", go =>
-                    Part(go, PrimitiveType.Sphere, new Vector3(0, 0.35f, 0), Vector3.one * 0.7f, Mat("Prop_Ball", new Color(0.2f, 0.5f, 0.95f)))),
-                Prop("Chair", "Chair", go =>
-                {
-                    var m = Mat("Prop_Chair", new Color(0.45f, 0.3f, 0.18f));
-                    Part(go, PrimitiveType.Cube, new Vector3(0, 0.45f, 0), new Vector3(0.5f, 0.08f, 0.5f), m);
-                    Part(go, PrimitiveType.Cube, new Vector3(0, 0.74f, -0.22f), new Vector3(0.5f, 0.5f, 0.06f), m);
-                    for (int x = -1; x <= 1; x += 2)
-                    for (int z = -1; z <= 1; z += 2)
-                        Part(go, PrimitiveType.Cube, new Vector3(x * 0.21f, 0.21f, z * 0.21f), new Vector3(0.06f, 0.42f, 0.06f), m);
-                }),
-                Prop("Table", "Table", go =>
-                {
-                    var m = Mat("Prop_Table", new Color(0.55f, 0.42f, 0.3f));
-                    Part(go, PrimitiveType.Cube, new Vector3(0, 0.72f, 0), new Vector3(1.2f, 0.08f, 0.8f), m);
-                    for (int x = -1; x <= 1; x += 2)
-                    for (int z = -1; z <= 1; z += 2)
-                        Part(go, PrimitiveType.Cube, new Vector3(x * 0.52f, 0.34f, z * 0.32f), new Vector3(0.08f, 0.68f, 0.08f), m);
-                }),
-                Prop("Plant", "Plant", go =>
-                {
-                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 0.2f, 0), new Vector3(0.4f, 0.2f, 0.4f), Mat("Prop_Pot", new Color(0.7f, 0.35f, 0.2f)));
-                    Part(go, PrimitiveType.Sphere, new Vector3(0, 0.72f, 0), Vector3.one * 0.7f, Mat("Prop_Leaves", new Color(0.2f, 0.6f, 0.25f)));
-                }),
-                Prop("Lamp", "Lamp", go =>
-                {
-                    var metal = Mat("Prop_Metal", new Color(0.25f, 0.25f, 0.28f));
-                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 0.03f, 0), new Vector3(0.35f, 0.03f, 0.35f), metal);
-                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 0.65f, 0), new Vector3(0.06f, 0.6f, 0.06f), metal);
-                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 1.32f, 0), new Vector3(0.45f, 0.12f, 0.45f), Mat("Prop_Shade", new Color(0.95f, 0.9f, 0.7f)));
-                }),
-                Prop("Bin", "Bin", go =>
-                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 0.5f, 0), new Vector3(0.5f, 0.5f, 0.5f), Mat("Prop_Bin", new Color(0.3f, 0.45f, 0.3f)))),
-                Prop("Cardboard box", "Cardboard", go =>
-                    Part(go, PrimitiveType.Cube, new Vector3(0, 0.25f, 0), new Vector3(0.7f, 0.5f, 0.5f), Mat("Prop_Cardboard", new Color(0.78f, 0.62f, 0.4f)))),
-            };
-
-            var catalog = AssetDatabase.LoadAssetAtPath<PropCatalog>(CatalogPath);
-            if (catalog == null)
-            {
-                catalog = ScriptableObject.CreateInstance<PropCatalog>();
-                AssetDatabase.CreateAsset(catalog, CatalogPath);
-            }
-            catalog.props = entries;
-            EditorUtility.SetDirty(catalog);
-            AssetDatabase.SaveAssets();
-            return catalog;
+            return PropCatalogBuilder.RebuildFromPrefabs();
         }
 
         /// <summary>Builds a prop (pivot at its base) and saves it as a prefab.</summary>

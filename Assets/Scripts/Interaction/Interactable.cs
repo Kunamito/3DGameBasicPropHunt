@@ -35,7 +35,7 @@ namespace PropHunt.Interaction
             _block = new MaterialPropertyBlock();
         }
 
-        public void SetHighlighted(bool on)
+        public virtual void SetHighlighted(bool on)
         {
             if (_renderers == null) return;
             foreach (var r in _renderers)

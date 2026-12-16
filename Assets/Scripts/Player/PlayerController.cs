@@ -165,13 +165,14 @@ namespace PropHunt.Player
             _dashCooldownTimer -= dt;
             _climbCooldownTimer -= dt;
 
-            bool inWater = CheckWater(out _waterSurfaceY);
+            bool inWater = CheckWater(out _waterSurfaceY, out WaterVolume enteredWater);
             if (inWater && State != MovementState.Swimming && State != MovementState.Dashing
                 && transform.position.y + chestHeight < _waterSurfaceY)
             {
                 State = MovementState.Swimming;
                 _velocity *= 0.4f;
                 LastAction = "Enter water";
+                if (enteredWater != null) enteredWater.PlaySplash(transform.position);
             }
 
             switch (State)
@@ -405,14 +406,15 @@ namespace PropHunt.Player
 
         // ----------------------------------------------------------------- Swim
 
-        bool CheckWater(out float surfaceY)
+        bool CheckWater(out float surfaceY, out WaterVolume volume)
         {
             surfaceY = float.MinValue;
+            volume = null;
             var hits = Physics.OverlapSphere(transform.position + Vector3.up * 0.5f, 0.3f, ~0, QueryTriggerInteraction.Collide);
             foreach (var c in hits)
             {
                 var water = c.GetComponent<WaterVolume>();
-                if (water != null) { surfaceY = water.SurfaceY; return true; }
+                if (water != null) { surfaceY = water.SurfaceY; volume = water; return true; }
             }
             return false;
         }

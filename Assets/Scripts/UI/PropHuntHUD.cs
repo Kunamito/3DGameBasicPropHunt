@@ -222,6 +222,7 @@ namespace PropHunt.Ui
                 case RoundPhase.ChoosingRole:
                     if (game.OnlineSession) DrawLobby();
                     else DrawRoleMenu();
+                    DrawQualityButton();
                     break;
                 case RoundPhase.Hiding:
                     DrawHiding();
@@ -269,6 +270,14 @@ namespace PropHunt.Ui
             Fill(new Rect(0, h - 120, w, 70), new Color(0f, 0f, 0f, 0.6f));
             GUI.Label(new Rect(0, h - 115, w, 36), "<color=#FF7070>You are spectating</color>", _big);
             GUI.Label(new Rect(0, h - 80, w, 24), "[E] or [Click]: next player", _small);
+        }
+
+        void DrawQualityButton()
+        {
+            if (GraphicsQuality.Instance == null) return;
+            string label = GraphicsQuality.IsHigh ? "Qualité : <b>Haute</b>" : "Qualité : <b>Basse</b>";
+            if (GUI.Button(new Rect(Screen.width - 230, Screen.height - 70, 210, 44), label, _button))
+                GraphicsQuality.Toggle();
         }
 
         void DrawRoleMenu()

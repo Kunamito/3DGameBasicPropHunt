@@ -13,21 +13,135 @@ MonoBehaviour:
   m_Name: PropCatalog
   m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.PropCatalog
   props:
-  - displayName: Crate
-    prefab: {fileID: 7972550406605187897, guid: e846e5b8c5e971c4a9edfba281535f27, type: 3}
-  - displayName: Barrel
-    prefab: {fileID: 2849902063282926366, guid: 281b22a80ee84c541a7c2e46d387b014, type: 3}
-  - displayName: Ball
-    prefab: {fileID: 5759342634400875594, guid: c2bcf7a6baaa13540aff585dc4b7849d, type: 3}
-  - displayName: Chair
-    prefab: {fileID: 5916459687792406637, guid: bb642704e7065eb4db47d4fc6a9c30f6, type: 3}
-  - displayName: Table
-    prefab: {fileID: 27862494153610736, guid: 0a276ffbaf4795c489010727cf98fd7c, type: 3}
-  - displayName: Plant
-    prefab: {fileID: 2009750877775323538, guid: c63021e002689cd43a26d1a254ff2b48, type: 3}
+  - displayName: BathroomSink
+    prefab: {fileID: 9114213536884176907, guid: 92ef3e323c07405c831bd56d303d833d, type: 3}
+  - displayName: BedsideTable
+    prefab: {fileID: 2991467345084520702, guid: 859d27c6167344cfb38cecea9c3627df, type: 3}
+  - displayName: CeilingLight
+    prefab: {fileID: 2687139798921989519, guid: 410627fad5ec49b09efa75e02649eaf0, type: 3}
+  - displayName: Chair1
+    prefab: {fileID: 7064135151810684130, guid: 2ced3d927bf2422c8d8133e17e4f47ff, type: 3}
+  - displayName: Chair2
+    prefab: {fileID: 451975512642110050, guid: 3d867495717840dda578662f90a77e37, type: 3}
+  - displayName: CoatHanger
+    prefab: {fileID: 7473152182392901583, guid: d499175b043c4e0289d81ca8b3dfa881, type: 3}
+  - displayName: CoffeTable
+    prefab: {fileID: 2299578420850200342, guid: a0c71eb0819649d69342f0f56a36beb5, type: 3}
+  - displayName: CoffeTable_smallPlant
+    prefab: {fileID: 80893817524954484, guid: a72ebf3384e4483fbb4deb71b8f70914, type: 3}
+  - displayName: Container1
+    prefab: {fileID: 3479881898786427994, guid: c9811c58101d41d9b4ac0f42d44cbcaa, type: 3}
+  - displayName: Container2
+    prefab: {fileID: 189606965178147312, guid: 2710584ce28b4bf695a0cbe83d8a5057, type: 3}
+  - displayName: Container3
+    prefab: {fileID: 2594835741168494052, guid: fad30e41eb8e4a3fbfec26d411d80b2a, type: 3}
+  - displayName: Container4
+    prefab: {fileID: 8973476883749400934, guid: f7746a6a64b340f2b617c779e3abb98b, type: 3}
+  - displayName: CornerLight
+    prefab: {fileID: 297888784413324495, guid: 058d2bb7fdbd4f0988576138e15772f8, type: 3}
+  - displayName: CornerSofa
+    prefab: {fileID: 3571592519154806200, guid: ef0e95d998e44d28935c9d9ad40f305a, type: 3}
+  - displayName: CornerSofa_pillowT
+    prefab: {fileID: 1764352841169816573, guid: a94e600b629c4a658c85df479f9b3b42, type: 3}
+  - displayName: Desk
+    prefab: {fileID: 8309633406182142118, guid: e31dfcf3eb4e4df7aeed6b6dccd46ca6, type: 3}
+  - displayName: DeskLight
+    prefab: {fileID: 5951373164338049982, guid: 95943905a0124bd78ae79973ec2410ed, type: 3}
+  - displayName: DiningChair
+    prefab: {fileID: 3877421027488451871, guid: 559b93d56f78415f9e24840224557b44, type: 3}
+  - displayName: DoubleBed
+    prefab: {fileID: 7562897745213619947, guid: f948db4a3b4c4060b9c434d9a866cfa7, type: 3}
+  - displayName: Drawer1
+    prefab: {fileID: 1511515837578834361, guid: 5f7e40fb16ed467691cb5ce69ef2afd8, type: 3}
+  - displayName: Drawer3
+    prefab: {fileID: 7211783267314837262, guid: e0ecbf0c0d724704ba7c20e713e5a860, type: 3}
+  - displayName: Dresser
+    prefab: {fileID: 4398405130701070702, guid: 5753fa96300f4d4c8c379faae83c8ad1, type: 3}
+  - displayName: Fridge
+    prefab: {fileID: 7546884429290622553, guid: 463d828f4bb04a77b5422ddf5c1edbc9, type: 3}
+  - displayName: KitchenIsland
+    prefab: {fileID: 3557654067395680959, guid: 04904ed2e79645bea694ed9e714b99cd, type: 3}
+  - displayName: KitchenSink
+    prefab: {fileID: 5434236992499191892, guid: f741e114735b414e95b527232f096c4e, type: 3}
   - displayName: Lamp
-    prefab: {fileID: 4963355098972853916, guid: bdfa357f714b1854b9dbc2c0c7b693bf, type: 3}
-  - displayName: Bin
-    prefab: {fileID: 8155743949835106793, guid: 03fffe7b5c883c74aa1ff16083110940, type: 3}
-  - displayName: Cardboard box
-    prefab: {fileID: 3425950793280901197, guid: b699bbb218262c0429ed8824c7b4fc93, type: 3}
+    prefab: {fileID: 2694946230534065053, guid: 36ba3d0fd01b4ba891a7ba74f1d0904b, type: 3}
+  - displayName: LaunchTable
+    prefab: {fileID: 3609028012608208792, guid: 79417b98710a42a194a2800444aede92, type: 3}
+  - displayName: LaunchTable_vase1
+    prefab: {fileID: 1410729876697858063, guid: 6f9917f7bff243dca3cdff1bc919b7a7, type: 3}
+  - displayName: LaunchTable_vase2
+    prefab: {fileID: 9014755301956853368, guid: 2d4d0fb3a87c4e35a173c1c5463e7e22, type: 3}
+  - displayName: LaunchTable_vase3
+    prefab: {fileID: 695497795550067185, guid: 7f6b9e0138f4457f8c1d59f649df8544, type: 3}
+  - displayName: LaunchTable_vase4
+    prefab: {fileID: 7224224261973349338, guid: 9ade971459ea49e9a64fbbc0d585620d, type: 3}
+  - displayName: MediaConsole
+    prefab: {fileID: 8560233359983408905, guid: b025e4651e384062841fabf20934fee4, type: 3}
+  - displayName: Minifridge
+    prefab: {fileID: 7095901460882044884, guid: 9c27019bbf44471e9458a35f1116e1fa, type: 3}
+  - displayName: Mirror2
+    prefab: {fileID: 2959209561591578852, guid: d92098697e9f4551b09c7fe3cf8447b7, type: 3}
+  - displayName: MirrorLight
+    prefab: {fileID: 7470395397071682203, guid: 87a03387eedc43fd8aa7dc2f61c0e276, type: 3}
+  - displayName: Rack
+    prefab: {fileID: 5254098264285411287, guid: 25b6ed8649ee431bb1638df0dc7b4a4b, type: 3}
+  - displayName: Shelf1
+    prefab: {fileID: 7936897370804557448, guid: 22ad1e0086c040a09244dd7e0b437ee1, type: 3}
+  - displayName: ShoeRack
+    prefab: {fileID: 658869115696312061, guid: 829fa618d74347f984de0efb33244d7b, type: 3}
+  - displayName: ShowerFace
+    prefab: {fileID: 2086389083377182917, guid: c8f6916fa1aa4eec8e5834fe1b0f6ecd, type: 3}
+  - displayName: SingleBed
+    prefab: {fileID: 1471348306525887460, guid: 1b2c62803fd34521b8a03f2663a90013, type: 3}
+  - displayName: SoapDispenser
+    prefab: {fileID: 7158377323676129077, guid: 997daad66acc4458a0ea7c039bf637be, type: 3}
+  - displayName: Sofa
+    prefab: {fileID: 6978817964231946882, guid: a88790786e934ef9a56d21980d0fc148, type: 3}
+  - displayName: Storage2
+    prefab: {fileID: 2412714583272646910, guid: 5b30074d53a149a792bd1cf99eae6a1f, type: 3}
+  - displayName: Stove
+    prefab: {fileID: 9060654749977429164, guid: 8c340d7a84964312a354b88a00ebb1a8, type: 3}
+  - displayName: Toilet
+    prefab: {fileID: 7584598876083903512, guid: 6c75ef7897264961803d6d3bddda4fbd, type: 3}
+  - displayName: Fence_3
+    prefab: {fileID: 6092025921018347304, guid: d1743ca3d5444a74977e11c6fd25bc31, type: 3}
+  - displayName: Fence_4
+    prefab: {fileID: 3270216999867804263, guid: 2a6a82191ec54a37958619f30df5b873, type: 3}
+  - displayName: Fence_5
+    prefab: {fileID: 6234954491351587675, guid: 2c3fefdde9674ba3a3a0590eb821fb0b, type: 3}
+  - displayName: Frangipani Pink
+    prefab: {fileID: 2909090164040087096, guid: 25cf541230e54674bc246d2f7a82501d, type: 3}
+  - displayName: Frangipani White
+    prefab: {fileID: 1177121897930181249, guid: be9721702cfc4f0fbeb4ec7818936467, type: 3}
+  - displayName: Frangipani Yellow
+    prefab: {fileID: 1716025911727090797, guid: a7383f52b8ff413fbb9b4941fa4b482a, type: 3}
+  - displayName: Grass_1
+    prefab: {fileID: 1441747315133479928, guid: c118f4305fdb4c6989eb1dc43eda9e23, type: 3}
+  - displayName: Grass_3
+    prefab: {fileID: 8433166567828804900, guid: a3c013853813499eb52990863f9dc349, type: 3}
+  - displayName: Grass_4
+    prefab: {fileID: 2609973105098549451, guid: a3f42917c3c94febb3bcd147f3bcca9f, type: 3}
+  - displayName: Hibiscus 1 Purple
+    prefab: {fileID: 5114761907214949147, guid: 26e7fe4710be439c9e33e5ef7542a177, type: 3}
+  - displayName: Oak_Tree
+    prefab: {fileID: 7573243248953728172, guid: 1d35c68ff750487486df6c350cf066b8, type: 3}
+  - displayName: Pine_Tree
+    prefab: {fileID: 4940416881598373430, guid: 53efa3ddd6434fc3acf3f16d5bbbf8d8, type: 3}
+  - displayName: Rock_2
+    prefab: {fileID: 722271560981308893, guid: ff549a758165468497773f08ba456923, type: 3}
+  - displayName: Rock_3
+    prefab: {fileID: 493218119555314800, guid: 1486cc98c8894ded856a8e33e4ade055, type: 3}
+  - displayName: Shrub
+    prefab: {fileID: 146507297696234675, guid: d1034b2735bd4e8ba3945eed9f3bb25d, type: 3}
+  - displayName: SM_Furniture_06
+    prefab: {fileID: 2290580921707272508, guid: b41163c34fc643e2b8fcab670bd0d77c, type: 3}
+  - displayName: SM_Furniture_13
+    prefab: {fileID: 6580026858962867351, guid: 97fc18e62cb4428e97604d1fed220480, type: 3}
+  - displayName: SM_Props_Books_13
+    prefab: {fileID: 8224079447273432292, guid: 08919643fa9143299a0bbf2826589297, type: 3}
+  - displayName: SM_Props_Light_20
+    prefab: {fileID: 1287710295685541592, guid: 83ea2864a7674364b6b051c8a22fdef1, type: 3}
+  - displayName: SM_Props_Plants_01
+    prefab: {fileID: 962307324387146288, guid: f15ee7d7ffc544419292ef8b075322a8, type: 3}
+  - displayName: Streetlight
+    prefab: {fileID: 2492717485787309153, guid: 0959c613e893425fbc20162dc3c6aab3, type: 3}
