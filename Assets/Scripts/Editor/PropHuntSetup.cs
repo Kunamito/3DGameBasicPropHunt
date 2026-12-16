@@ -45,7 +45,7 @@ namespace PropHunt.EditorTools
             if (player == null)
             {
                 EditorUtility.DisplayDialog("Prop Hunt",
-                    "Aucun Player (PlayerController) dans la scène ouverte.\nOuvre BetaTest ou lance d'abord PropHunt > Build Beta Test Scene.", "OK");
+                    "No Player (PlayerController) in the open scene.\nOpen BetaTest or run PropHunt > Build Beta Test Scene first.", "OK");
                 return;
             }
 
@@ -128,7 +128,7 @@ namespace PropHunt.EditorTools
             AssetDatabase.SaveAssets();
             EditorSceneManager.MarkSceneDirty(player.gameObject.scene);
             Selection.activeGameObject = root;
-            Debug.Log("[PropHunt] Prop Hunt ajouté à la scène. Sauvegarde la scène (Ctrl+S) puis Play !");
+            Debug.Log("[PropHunt] Prop Hunt added to the scene. Save the scene (Ctrl+S), then press Play!");
         }
 
         // ---------------------------------------------------------------- props + catalog
@@ -186,7 +186,7 @@ namespace PropHunt.EditorTools
             }
 
             Random.state = state;
-            if (placed < DecoyCount) Debug.Log($"[PropHunt] {placed}/{DecoyCount} props décor placés (pas assez de place).");
+            if (placed < DecoyCount) Debug.Log($"[PropHunt] {placed}/{DecoyCount} decoy props placed (not enough room).");
         }
 
         static Hider CreateBot(int index, Transform parent, Vector3 pos, PropCatalog catalog, Material mat)

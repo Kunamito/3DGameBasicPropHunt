@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace PropHunt.Hunt
 {
+    public enum NoiseKind { Generic, Shot, Taunt }
+
     public readonly struct NoiseEvent
     {
         public readonly Vector3 Position;
@@ -10,14 +12,16 @@ namespace PropHunt.Hunt
         public readonly bool FromHunter;
         public readonly GameObject Source;
         public readonly bool Alerting;
+        public readonly NoiseKind Kind;
 
-        public NoiseEvent(Vector3 position, float radius, bool fromHunter, GameObject source, bool alerting)
+        public NoiseEvent(Vector3 position, float radius, bool fromHunter, GameObject source, bool alerting, NoiseKind kind = NoiseKind.Generic)
         {
             Position = position;
             Radius = radius;
             FromHunter = fromHunter;
             Source = source;
             Alerting = alerting;
+            Kind = kind;
         }
     }
 
@@ -25,10 +29,10 @@ namespace PropHunt.Hunt
     {
         public static event Action<NoiseEvent> Emitted;
 
-        public static void Emit(Vector3 position, float radius, bool fromHunter, GameObject source = null, bool alerting = false)
+        public static void Emit(Vector3 position, float radius, bool fromHunter, GameObject source = null, bool alerting = false, NoiseKind kind = NoiseKind.Generic)
         {
             if (radius <= 0f) return;
-            Emitted?.Invoke(new NoiseEvent(position, radius, fromHunter, source, alerting));
+            Emitted?.Invoke(new NoiseEvent(position, radius, fromHunter, source, alerting, kind));
         }
 
         public static float Loudness(in NoiseEvent e, Transform listener)

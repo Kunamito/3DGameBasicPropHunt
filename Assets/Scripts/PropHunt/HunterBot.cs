@@ -7,10 +7,14 @@ using Random = UnityEngine.Random;
 
 namespace PropHunt.Hunt
 {
+    public enum HunterRole { Tracker, Sweeper }
+
     [RequireComponent(typeof(NavMeshAgent))]
     public partial class HunterBot : MonoBehaviour, IHunter
     {
         public static readonly List<HunterBot> All = new();
+
+        public HunterRole role = HunterRole.Tracker;
 
         [Header("Health")]
         public float maxHealth = 100f;
@@ -25,6 +29,9 @@ namespace PropHunt.Hunt
         public float scanInterval = 0.3f;
         public float loseTargetTime = 3f;
         public float noticeChangeTime = 0.6f;
+        public float movingGain = 0.7f;
+        public float movingMemory = 0.9f;
+        public float closeNoiseDistance = 4.5f;
         public float closeGain = 1.4f;
         public float farGain = 0.35f;
         public float alertDecay = 0.12f;
@@ -37,6 +44,11 @@ namespace PropHunt.Hunt
         [Range(0f, 1f)] public float hitChanceNear = 0.85f;
         [Range(0f, 1f)] public float hitChanceFar = 0.35f;
         public float shotNoiseRadius = 28f;
+        public float aimTime = 0.7f;
+        public float reactionTime = 0.35f;
+        [Range(0f, 1f)] public float movingAimPenalty = 0.3f;
+        [Range(0f, 1f)] public float targetMovingPenalty = 0.25f;
+        [Range(0f, 1f)] public float recoilPenalty = 0.35f;
 
         [Header("Combat")]
         public float engageDistance = 15f;
@@ -47,8 +59,14 @@ namespace PropHunt.Hunt
         [Header("Prop guessing")]
         public float inspectDistance = 2.5f;
         public float inspectTime = 1.2f;
-        [Range(0f, 1f)] public float suspectHiderChance = 0.5f;
         [Range(0f, 1f)] public float suspectDecoyChance = 0.15f;
+        public float inspectScore = 0.3f;
+        public float pokeThreshold = 0.2f;
+        public float shootThreshold = 0.6f;
+        public float curiosityInterval = 6f;
+        public float orbitTime = 1.5f;
+        public float orbitRadius = 2.2f;
+        public float pokeDistance = 0.9f;
 
         [Header("Patrol and search")]
         public float patrolRadius = 30f;
@@ -57,6 +75,7 @@ namespace PropHunt.Hunt
         public int searchPoints = 4;
         public float searchRadius = 7f;
         public float searchPauseTime = 1.2f;
+        public float claimSeconds = 14f;
 
         [Header("Cooperation")]
         public bool shareIntel = true;
@@ -68,8 +87,10 @@ namespace PropHunt.Hunt
         public bool CanShoot { get; set; }
         public bool IsCautious => Health <= maxHealth * cautiousHealthRatio;
         public float Alertness => _alert;
+        public float AimProgress => _aim;
         public string StateLabel => _state != null ? _state.Name : "Idle";
         public string LastTransition { get; private set; } = "-";
+        public string LastEvaluation { get; private set; } = "-";
         public event Action Died;
 
         NavMeshAgent _agent;
@@ -86,11 +107,30 @@ namespace PropHunt.Hunt
         IReadOnlyList<Hider> _targets = Array.Empty<Hider>();
         Door[] _doors = Array.Empty<Door>();
         float _alert;
+        float _aim;
+        float _recoil;
         float _nextScan;
         float _nextFire;
         float _nextDoorCheck;
         float _nextNoiseReaction;
+        float _nextCuriosity;
         float _stuckTimer;
+
+        bool _baseCaptured;
+        float _baseViewRange;
+        float _baseViewAngle;
+        float _baseFireCooldown;
+        float _baseChaseSpeed;
+        float _basePatrolSpeed;
+        float _hearing = 1f;
+        float _suspicionBonus;
+        float _anomalyWeight = 0.45f;
+        float _hitMultiplier = 1f;
+        float _recheck = 30f;
+
+        readonly Dictionary<Transform, float> _scrutiny = new();
+        readonly HashSet<Transform> _touched = new();
+        readonly List<Transform> _scrutinyKeys = new();
 
         Vector3 EyePos => transform.position + Vector3.up * eyeHeight;
 
@@ -101,6 +141,8 @@ namespace PropHunt.Hunt
             _agent.avoidancePriority = Random.Range(30, 60);
             Health = maxHealth;
             _tracer = ShotTracer.Create(transform, new Color(1f, 0.3f, 0.2f, 1f), new Color(1f, 0.1f, 0.1f, 0.4f));
+
+            CaptureBase();
 
             _idle = new IdleState(this);
             _patrol = new PatrolState(this);
@@ -129,8 +171,45 @@ namespace PropHunt.Hunt
             HunterIntel.Sighting -= OnTeamSighting;
         }
 
+        public void SetRole(HunterRole value)
+        {
+            role = value;
+            ApplyDifficulty(AIDifficulty.Current);
+        }
+
+        void CaptureBase()
+        {
+            if (_baseCaptured) return;
+            _baseCaptured = true;
+            _baseViewRange = viewRange;
+            _baseViewAngle = viewAngle;
+            _baseFireCooldown = fireCooldown;
+            _baseChaseSpeed = chaseSpeed;
+            _basePatrolSpeed = patrolSpeed;
+        }
+
+        public void ApplyDifficulty(AIDifficultyPreset p)
+        {
+            CaptureBase();
+            bool sweeper = role == HunterRole.Sweeper;
+            viewRange = _baseViewRange * p.viewRangeMultiplier * (sweeper ? 1.1f : 1f);
+            viewAngle = Mathf.Min(300f, _baseViewAngle * p.viewAngleMultiplier * (sweeper ? 1.1f : 1f));
+            fireCooldown = _baseFireCooldown * p.fireCooldownMultiplier;
+            chaseSpeed = _baseChaseSpeed * p.chaseSpeedMultiplier * (sweeper ? 1f : 1.08f);
+            patrolSpeed = _basePatrolSpeed * (sweeper ? 0.92f : 1f);
+            aimTime = p.aimTime;
+            reactionTime = p.reactionTime;
+            _hearing = p.hearingMultiplier;
+            _suspicionBonus = p.suspicionBonus;
+            _anomalyWeight = p.anomalyWeight;
+            _hitMultiplier = p.hitChanceMultiplier;
+            _recheck = p.recheckSeconds;
+            SearchMemory.Memory = p.searchMemorySeconds;
+        }
+
         public void BeginRound(Vector3 spawn, Quaternion rotation, Vector3 areaCenter, IReadOnlyList<Hider> targets)
         {
+            ApplyDifficulty(AIDifficulty.Current);
             _areaCenter = areaCenter;
             _targets = targets ?? Array.Empty<Hider>();
             _doors = FindObjectsByType<Door>(FindObjectsInactive.Include);
@@ -138,8 +217,14 @@ namespace PropHunt.Hunt
             _agent.Warp(spawn);
             transform.rotation = rotation;
             _alert = 0f;
+            _aim = 0f;
+            _recoil = 0f;
+            _nextCuriosity = 0f;
+            _scrutiny.Clear();
+            LastEvaluation = "-";
             ResetHunter();
             Stop();
+            SearchMemory.BeginRound(areaCenter, patrolRadius + 8f);
         }
 
         public void Activate()
@@ -163,7 +248,10 @@ namespace PropHunt.Hunt
         {
             if (!CanShoot || !IsAlive || !_agent.isOnNavMesh) return;
 
-            _alert = Mathf.Max(0f, _alert - alertDecay * Time.deltaTime);
+            float dt = Time.deltaTime;
+            _alert = Mathf.Max(0f, _alert - alertDecay * dt);
+            _recoil = Mathf.Max(0f, _recoil - dt / 1.6f);
+            if (_state != _chase) _aim = Mathf.Max(0f, _aim - dt * 2f);
 
             if (Time.time >= _nextScan)
             {
@@ -191,6 +279,7 @@ namespace PropHunt.Hunt
 
         void Perceive()
         {
+            SearchMemory.MarkView(EyePos, transform.forward, viewRange * 0.8f, viewAngle * 0.5f);
             if (_state == _chase) return;
 
             Hider strongest = null;
@@ -199,12 +288,13 @@ namespace PropHunt.Hunt
             {
                 if (!IsValid(h)) continue;
                 bool disguised = IsDisguised(h);
-                bool changed = disguised && Time.time - h.Disguise.LastChangeTime < noticeChangeTime;
-                if (disguised && !changed) continue;
+                bool exposed = disguised && (Time.time - h.Disguise.LastChangeTime < noticeChangeTime || h.IsExposed);
+                bool moving = disguised && h.Disguise.RecentlyMoved(movingMemory);
+                if (disguised && !exposed && !moving) continue;
                 if (!CanSee(h.transform, AimPoint(h))) continue;
 
                 float d = Vector3.Distance(transform.position, h.transform.position);
-                float g = changed ? 1f : Mathf.Lerp(closeGain, farGain, Mathf.Clamp01(d / viewRange)) * scanInterval;
+                float g = exposed ? 1f : moving ? movingGain : Mathf.Lerp(closeGain, farGain, Mathf.Clamp01(d / viewRange)) * scanInterval;
                 if (g > gain)
                 {
                     gain = g;
@@ -220,48 +310,153 @@ namespace PropHunt.Hunt
 
             _alert = Mathf.Min(1f, _alert + gain);
             if (_alert >= 1f) StartChase(strongest);
-            else if (_alert >= investigateThreshold && _state != _inspect) GoInvestigate(strongest.transform.position);
+            else if (_alert >= investigateThreshold && _state != _inspect)
+            {
+                Vector3 seen = strongest.transform.position;
+                if (_state != _investigate) GoInvestigate(seen);
+                else if ((seen - _investigate.Point).sqrMagnitude > 4f)
+                {
+                    _investigate.Point = seen;
+                    MoveTo(seen, 4f);
+                }
+            }
         }
 
         void ConsiderProps()
         {
             Transform best = null;
             Hider bestHider = null;
-            float bestDist = float.MaxValue;
+            float bestScore = 0f;
+            float bestPriority = float.MinValue;
+            bool bestIsCuriosity = false;
 
-            foreach (var decoy in PropDecoy.All)
-                Consider(decoy.transform, null, decoy.transform.position + Vector3.up * 0.5f);
+            _touched.Clear();
+            foreach (var decoy in PropDecoy.All) Consider(decoy.transform, null);
             foreach (var h in _targets)
-                if (IsValid(h) && IsDisguised(h)) Consider(h.transform, h, AimPoint(h));
+                if (IsValid(h) && IsDisguised(h)) Consider(h.transform, h);
+            DecayScrutiny();
 
             if (best == null) return;
-            _inspect.Begin(best, bestHider);
+            if (bestIsCuriosity) _nextCuriosity = Time.time + curiosityInterval;
+            _inspect.Begin(best, bestHider, bestScore);
             SetState(_inspect);
 
-            void Consider(Transform t, Hider h, Vector3 point)
+            void Consider(Transform t, Hider h)
             {
-                if (HunterIntel.Checked.TryGetValue(t, out Vector3 at) && Vector3.Distance(at, t.position) < 1.5f) return;
-                float d = Vector3.Distance(transform.position, t.position);
-                if (d >= bestDist || !CanSee(t, point)) return;
-                bestDist = d;
+                if (HunterIntel.IsRecentlyChecked(t, _recheck)) return;
+                Vector3 position = h != null ? h.transform.position : t.position;
+                Vector3 point = h != null ? AimPoint(h) : t.position + Vector3.up * 0.5f;
+                float d = Vector3.Distance(transform.position, position);
+                if (d > viewRange || !CanSee(t, point)) return;
+
+                float recognition = Mathf.Clamp01(AddScrutiny(t, d) / 1.2f);
+                float score = Suspicion(t, h, recognition);
+                float priority;
+                bool curiosity = false;
+                if (score >= inspectScore) priority = score * 8f - d * 0.25f;
+                else if (h == null && Time.time >= _nextCuriosity)
+                {
+                    priority = 0.5f - d * 0.25f;
+                    curiosity = true;
+                }
+                else return;
+
+                if (priority <= bestPriority) return;
+                bestPriority = priority;
                 best = t;
                 bestHider = h;
+                bestScore = score;
+                bestIsCuriosity = curiosity;
             }
         }
+
+        float AddScrutiny(Transform t, float distance)
+        {
+            float gain = scanInterval * Mathf.Lerp(1.4f, 0.4f, Mathf.Clamp01(distance / Mathf.Max(1f, viewRange)));
+            _scrutiny.TryGetValue(t, out float value);
+            value = Mathf.Min(3f, value + gain);
+            _scrutiny[t] = value;
+            _touched.Add(t);
+            return value;
+        }
+
+        void DecayScrutiny()
+        {
+            _scrutinyKeys.Clear();
+            _scrutinyKeys.AddRange(_scrutiny.Keys);
+            foreach (var key in _scrutinyKeys)
+            {
+                if (_touched.Contains(key)) continue;
+                float value = _scrutiny[key] - scanInterval * 0.5f;
+                if (value <= 0f || key == null) _scrutiny.Remove(key);
+                else _scrutiny[key] = value;
+            }
+        }
+
+        float Suspicion(Transform t, Hider h, float recognition)
+        {
+            Vector3 position = h != null ? h.transform.position : t.position;
+            float memory = 0f;
+            float duplicate = 0f;
+            float context = 0f;
+            float movement = 0f;
+            float exposure = 0f;
+
+            if (h != null)
+            {
+                Transform visual = h.Disguise != null ? h.Disguise.VisualTransform : null;
+                if (visual != null && PropSignature.TryCompute(visual, out PropSignature signature))
+                {
+                    if (!MapMemory.Knows(signature, position)) memory = _anomalyWeight * recognition;
+                    if (MapMemory.CountSimilar(signature, position, 2.2f, 0.3f) > 0) duplicate = 0.12f * recognition;
+
+                    int near = MapMemory.CountSimilar(signature, position, 9f, 0.3f);
+                    if (near == 0) context = 0.18f * recognition;
+                    else if (near >= 3) context = -0.1f * recognition;
+                }
+                if (h.Disguise != null && h.Disguise.RecentlyMoved(6f)) movement = 0.45f;
+                if (h.IsExposed) exposure = 0.8f;
+            }
+
+            float noise = HuntRegistry.NoiseEvidence(position) * 0.3f;
+            float score = Mathf.Clamp01(_suspicionBonus + memory + duplicate + context + movement + exposure + noise);
+            LastEvaluation = $"{CleanName(t)}: {score:0.00} (mem {memory:0.00} dup {duplicate:0.00} ctx {context:0.00} mov {movement:0.00} exp {exposure:0.00} noise {noise:0.00})";
+            return score;
+        }
+
+        static string CleanName(Transform t) => PropMorph.CleanName(t.name);
 
         void OnNoise(NoiseEvent e)
         {
             if (!hearingEnabled || !CanShoot || !IsAlive || e.FromHunter) return;
             if (e.Source != null && e.Source.transform.IsChildOf(transform)) return;
+            if (e.Alerting) HuntRegistry.NoteNoise(e.Position, e.Kind);
             if (_state == _chase || (_state == _inspect && !e.Alerting) || Time.time < _nextNoiseReaction) return;
 
-            float loud = NoiseSystem.Loudness(e, transform);
-            if (e.Alerting && Vector3.Distance(e.Position, transform.position) < e.Radius) loud = Mathf.Max(loud, 0.6f);
+            float distance = Vector3.Distance(e.Position, transform.position);
+            if (e.Alerting && e.Source != null && distance <= closeNoiseDistance)
+            {
+                var source = e.Source.GetComponent<Hider>();
+                if (IsValid(source) && CanSee(source.transform, AimPoint(source)))
+                {
+                    StartChase(source);
+                    return;
+                }
+            }
+
+            float loud = NoiseSystem.Loudness(e, transform) * _hearing;
+            if (e.Alerting && distance < e.Radius) loud = Mathf.Max(loud, 0.6f);
             if (loud <= 0f) return;
+            if (role == HunterRole.Sweeper && !e.Alerting && loud < 0.5f) return;
 
             _nextNoiseReaction = Time.time + 0.5f;
             _alert = Mathf.Min(0.9f, _alert + 0.25f + 0.5f * loud);
-            if (_alert >= investigateThreshold) GoInvestigate(e.Position);
+            if (_alert < investigateThreshold) return;
+
+            float spread = e.Alerting ? Mathf.Clamp(distance * 0.4f, 3f, 14f) : Mathf.Clamp(distance * 0.1f, 0f, 3f);
+            if (role == HunterRole.Sweeper) spread *= 1.3f;
+            Vector2 offset = Random.insideUnitCircle * spread;
+            GoInvestigate(e.Position + new Vector3(offset.x, 0f, offset.y));
         }
 
         void OnTeamSighting(HunterBot reporter, Hider target, Vector3 position)
@@ -270,7 +465,9 @@ namespace PropHunt.Hunt
             if (_state == _chase || _state == _inspect) return;
 
             _alert = Mathf.Max(_alert, 0.6f);
-            _investigate.Point = FlankPoint(position, reporter.transform.position);
+            _investigate.Point = role == HunterRole.Sweeper
+                ? CutOffPoint(position, reporter.transform.position)
+                : FlankPoint(position, reporter.transform.position);
             SetState(_investigate);
         }
 
@@ -316,18 +513,65 @@ namespace PropHunt.Hunt
             SetState(_chase);
         }
 
-        float HitChanceAt(float distance) =>
-            Mathf.Lerp(hitChanceNear, hitChanceFar, Mathf.Clamp01(distance / viewRange));
+        public bool TryGetFocusPoint(out Vector3 point, out string label)
+        {
+            point = default;
+            label = null;
+            if (_state == _investigate)
+            {
+                point = _investigate.Point;
+                label = "investigate";
+                return true;
+            }
+            if (_state == _search)
+            {
+                point = _search.Center;
+                label = "search";
+                return true;
+            }
+            if (_state == _chase)
+            {
+                point = _chase.LastPos;
+                label = "last seen";
+                return true;
+            }
+            if (_state == _inspect)
+            {
+                point = _inspect.CenterPoint;
+                label = "inspect";
+                return true;
+            }
+            if (_state == _patrol && _agent != null && _agent.hasPath)
+            {
+                point = _agent.destination;
+                label = "patrol";
+                return true;
+            }
+            return false;
+        }
 
-        void Shoot(Hider target, Vector3 point, bool hit)
+        float HitChance(Hider target, float distance)
+        {
+            float chance = Mathf.Lerp(hitChanceNear, hitChanceFar, Mathf.Clamp01(distance / Mathf.Max(1f, viewRange)));
+            float aim = Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(_aim));
+            float own = 1f - movingAimPenalty * Mathf.Clamp01(_agent.velocity.magnitude / Mathf.Max(0.1f, chaseSpeed));
+            float theirs = 1f - targetMovingPenalty * Mathf.Clamp01(TargetSpeed(target) / 6f);
+            float recoil = 1f - recoilPenalty * Mathf.Clamp01(_recoil);
+            return Mathf.Clamp01(chance * aim * own * theirs * recoil * _hitMultiplier);
+        }
+
+        static float TargetSpeed(Hider h) => h != null && h.Disguise != null ? h.Disguise.Speed : 0f;
+
+        void Shoot(Hider target, Vector3 point, bool hit, float spread = 1.2f)
         {
             _nextFire = Time.time + fireCooldown;
+            _recoil = Mathf.Min(1.5f, _recoil + 0.6f);
             Vector3 end = point;
-            if (!hit) end += Random.insideUnitSphere * 1.2f;
+            if (!hit) end += Random.insideUnitSphere * spread;
             else if (target != null) target.TakeDamage(damage);
             else ApplyPenalty();
 
-            NoiseSystem.Emit(transform.position, shotNoiseRadius, true, gameObject);
+            NoiseSystem.Emit(transform.position, shotNoiseRadius, true, gameObject, false, NoiseKind.Shot);
             if (_tracer != null) _tracer.Show(EyePos - Vector3.up * 0.2f + transform.forward * 0.3f, end);
         }
 
@@ -361,8 +605,24 @@ namespace PropHunt.Hunt
             return target + Quaternion.AngleAxis(110f, Vector3.up) * dir.normalized * flankDistance;
         }
 
+        Vector3 CutOffPoint(Vector3 target, Vector3 partnerPosition)
+        {
+            Vector3 dir = target - partnerPosition;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+            Vector3 point = target + dir.normalized * (flankDistance + 4f);
+            return NavMesh.SamplePosition(point, out NavMeshHit hit, 6f, NavMesh.AllAreas) ? hit.position : target;
+        }
+
         Vector3 PickPatrolPoint()
         {
+            if (SearchMemory.Ready)
+            {
+                float sweep = role == HunterRole.Sweeper ? 0.85f : 0.4f;
+                if (Random.value < sweep && SearchMemory.TryPickFrontier(All.IndexOf(this) + 1, transform.position, claimSeconds, out Vector3 frontier))
+                    return frontier;
+            }
+
             int count = All.Count;
             int index = useSectors && count > 1 ? All.IndexOf(this) : -1;
             Vector3 p = _areaCenter;

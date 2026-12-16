@@ -54,13 +54,13 @@ namespace PropHunt.Hunt
 
             if (game.Phase == RoundPhase.Hiding)
             {
-                PlayerDebugHUD.ShowMessage("Le chasseur n'est pas encore là", 1f);
+                PlayerDebugHUD.ShowMessage("The hunter isn't here yet", 1f);
                 return;
             }
 
             if (!Ready)
             {
-                PlayerDebugHUD.ShowMessage($"Taunt disponible dans {CooldownLeft:0.0} s", 0.8f);
+                PlayerDebugHUD.ShowMessage($"Taunt ready in {CooldownLeft:0.0} s", 0.8f);
                 return;
             }
 
@@ -72,9 +72,9 @@ namespace PropHunt.Hunt
             else
             {
                 PlayLocal(clip, pitch);
-                NoiseSystem.Emit(transform.position, noiseRadius, false, gameObject, true);
+                NoiseSystem.Emit(transform.position, noiseRadius, false, gameObject, true, NoiseKind.Taunt);
             }
-            PlayerDebugHUD.ShowMessage("Taunt !", 0.8f);
+            PlayerDebugHUD.ShowMessage("Taunt!", 0.8f);
         }
 
         public void PlayLocal(int clip, float pitch)
@@ -84,7 +84,7 @@ namespace PropHunt.Hunt
             _source.PlayOneShot(_clips[Mathf.Clamp(clip, 0, _clips.Length - 1)], volume);
         }
 
-        static AudioClip Build(string clipName, float duration, Func<float, float> frequencyAt)
+        internal static AudioClip Build(string clipName, float duration, Func<float, float> frequencyAt)
         {
             const int rate = 44100;
             int count = (int)(duration * rate);

@@ -85,9 +85,9 @@ namespace PropHunt.Hunt
 
         public void OnOnlineShotResult(byte kind)
         {
-            if (kind == 1) PlayerDebugHUD.ShowMessage("Touché !", 1.2f);
-            else if (kind == 2) PlayerDebugHUD.ShowMessage("Prop éliminé !", 1.2f);
-            else if (kind == 3) PlayerDebugHUD.ShowMessage($"Ce n'était qu'un objet... -{wrongPropPenalty:0} PV", 1.2f);
+            if (kind == 1) PlayerDebugHUD.ShowMessage("Hit!", 1.2f);
+            else if (kind == 2) PlayerDebugHUD.ShowMessage("Prop eliminated!", 1.2f);
+            else if (kind == 3) PlayerDebugHUD.ShowMessage($"It was just an object... -{wrongPropPenalty:0} HP", 1.2f);
         }
 
         public ShotKind CastShot(Vector3 origin, Vector3 dir, out Hider hider, out Vector3 end)
@@ -124,7 +124,7 @@ namespace PropHunt.Hunt
             if (interactor != null && interactor.Held != null) return;
             if (cameraTransform == null) return;
             _nextFire = Time.time + fireCooldown;
-            NoiseSystem.Emit(transform.position, 28f, true, gameObject);
+            NoiseSystem.Emit(transform.position, 28f, true, gameObject, false, NoiseKind.Shot);
 
             Vector3 origin = cameraTransform.position;
             Vector3 dir = cameraTransform.forward;
@@ -141,7 +141,7 @@ namespace PropHunt.Hunt
             {
                 hider.TakeDamage(damage);
                 HitHider?.Invoke(hider);
-                PlayerDebugHUD.ShowMessage(hider.IsAlive ? "Touché !" : "Prop éliminé !", 1.2f);
+                PlayerDebugHUD.ShowMessage(hider.IsAlive ? "Hit!" : "Prop eliminated!", 1.2f);
             }
             else if (kind == ShotKind.Penalty) ApplyPenalty();
 
@@ -151,7 +151,7 @@ namespace PropHunt.Hunt
         void ApplyPenalty()
         {
             Health = Mathf.Max(0f, Health - wrongPropPenalty);
-            PlayerDebugHUD.ShowMessage($"Ce n'était qu'un objet... -{wrongPropPenalty:0} PV", 1.2f);
+            PlayerDebugHUD.ShowMessage($"It was just an object... -{wrongPropPenalty:0} HP", 1.2f);
             if (!IsAlive) Died?.Invoke();
         }
     }
