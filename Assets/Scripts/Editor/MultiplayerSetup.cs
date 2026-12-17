@@ -1,8 +1,10 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using System.IO;
 using PropHunt.Hunt;
 using PropHunt.Interaction;
 using PropHunt.Net;
+using PropHunt.Player;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using Unity.Netcode.Transports.UTP;
@@ -23,10 +25,13 @@ namespace PropHunt.NetEditor
     {
         const string BootPath = "Assets/Scenes/Boot.unity";
         const string MenuPath = "Assets/Scenes/MainMenu.unity";
-        const string GamePath = "Assets/Scenes/BetaTest.unity";
+        const string MainGamePath = "Assets/Scenes/Game.unity";
+        const string TestGamePath = "Assets/Scenes/BetaTest.unity";
         const string PlayerPrefabPath = "Assets/Prefabs/Player.prefab";
         const string DefaultPrefabListPath = "Assets/DefaultNetworkPrefabs.asset";
         const string OwnPrefabListPath = "Assets/Prefabs/PropHuntNetworkPrefabs.asset";
+
+        static string _gamePath;
 
         [MenuItem("PropHunt/Setup Multiplayer")]
         public static void Run()
@@ -38,6 +43,7 @@ namespace PropHunt.NetEditor
             }
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
+            _gamePath = ResolveGameScene();
             EnsureFolder("Assets/Prefabs");
             GameObject playerPrefab = SetupGameScene();
             if (playerPrefab == null) return;
@@ -49,29 +55,33 @@ namespace PropHunt.NetEditor
 
             AssetDatabase.SaveAssets();
             EditorSceneManager.OpenScene(BootPath, OpenSceneMode.Single);
-            Debug.Log("[PropHunt] Multiplayer setup done. Press Play from the Boot scene (or from BetaTest, it redirects to Boot).");
+            Debug.Log("[PropHunt] Multiplayer setup done on " + _gamePath + ". Press Play from the Boot scene.");
         }
 
         // ---------------------------------------------------------------- game scene + player prefab
 
         static GameObject SetupGameScene()
         {
-            var scene = EditorSceneManager.OpenScene(GamePath, OpenSceneMode.Single);
+            var scene = EditorSceneManager.OpenScene(_gamePath, OpenSceneMode.Single);
 
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
-            GameObject scenePlayer = GameObject.Find("Player");
+            var controller = Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
+            GameObject scenePlayer = controller != null ? controller.gameObject : null;
+            bool keepScenePlayer = scenePlayer != null && scenePlayer.GetComponent<OfflineOnly>() != null;
+            Vector3 center = scenePlayer != null ? scenePlayer.transform.position : new Vector3(0f, 0.05f, 0f);
+            Quaternion facing = scenePlayer != null ? scenePlayer.transform.rotation : Quaternion.identity;
+
             if (scenePlayer != null)
             {
-                ConfigurePlayer(scenePlayer);
-                prefab = PrefabUtility.SaveAsPrefabAsset(scenePlayer, PlayerPrefabPath);
+                if (prefab == null || HasPropHuntComponents(scenePlayer)) prefab = SavePlayerPrefab(scenePlayer);
+                else Debug.LogWarning("[PropHunt] The Player of " + _gamePath + " has no Hider / HunterController / PropDisguise: " + PlayerPrefabPath + " is kept as it is.");
+                if (!keepScenePlayer) Object.DestroyImmediate(scenePlayer);
             }
             else if (prefab == null)
             {
-                Debug.LogError("[PropHunt] No 'Player' object in " + GamePath + " and no " + PlayerPrefabPath + ".");
+                Debug.LogError("[PropHunt] No Player in " + _gamePath + " and no " + PlayerPrefabPath + ".");
                 return null;
             }
-            // Players are spawned at runtime, one per connected client.
-            if (scenePlayer != null) Object.DestroyImmediate(scenePlayer);
 
             foreach (var it in Object.FindObjectsByType<Interactable>(FindObjectsInactive.Include))
             {
@@ -106,14 +116,38 @@ namespace PropHunt.NetEditor
                     float a = i * Mathf.PI * 2f / count;
                     var p = new GameObject("Spawn_" + i);
                     p.transform.SetParent(root.transform, false);
-                    p.transform.position = new Vector3(Mathf.Sin(a) * 2f, 0.05f, Mathf.Cos(a) * 2f);
+                    p.transform.SetPositionAndRotation(center + new Vector3(Mathf.Sin(a) * 2f, 0f, Mathf.Cos(a) * 2f), facing);
                     p.AddComponent<PlayerSpawnPoint>();
                 }
             }
 
-            AddBootstrapGuard();
+            if (!keepScenePlayer) AddBootstrapGuard();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
+            return prefab;
+        }
+
+        static string ResolveGameScene()
+        {
+            string open = EditorSceneManager.GetActiveScene().path;
+            if (open == MainGamePath || open == TestGamePath) return open;
+            return AssetDatabase.LoadAssetAtPath<SceneAsset>(MainGamePath) != null ? MainGamePath : TestGamePath;
+        }
+
+        static bool HasPropHuntComponents(GameObject player) =>
+            player.GetComponent<Hider>() != null &&
+            player.GetComponent<HunterController>() != null &&
+            player.GetComponent<PropDisguise>() != null;
+
+        static GameObject SavePlayerPrefab(GameObject scenePlayer)
+        {
+            var copy = Object.Instantiate(scenePlayer);
+            copy.name = scenePlayer.name;
+            var offlineOnly = copy.GetComponent<OfflineOnly>();
+            if (offlineOnly != null) Object.DestroyImmediate(offlineOnly);
+            ConfigurePlayer(copy);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(copy, PlayerPrefabPath);
+            Object.DestroyImmediate(copy);
             return prefab;
         }
 
@@ -183,7 +217,7 @@ namespace PropHunt.NetEditor
             var manager = go.AddComponent<MultiplayerManager>();
             var so = new SerializedObject(manager);
             so.FindProperty("menuScene").stringValue = "MainMenu";
-            so.FindProperty("gameScene").stringValue = "BetaTest";
+            so.FindProperty("gameScene").stringValue = Path.GetFileNameWithoutExtension(_gamePath);
             so.FindProperty("playerPrefab").objectReferenceValue = playerPrefab.GetComponent<NetworkObject>();
             so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -195,8 +229,8 @@ namespace PropHunt.NetEditor
         static void UpdateBuildSettings()
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            scenes.RemoveAll(s => s.path == BootPath || s.path == MenuPath || s.path == GamePath);
-            scenes.Insert(0, new EditorBuildSettingsScene(GamePath, true));
+            scenes.RemoveAll(s => s.path == BootPath || s.path == MenuPath || s.path == _gamePath);
+            scenes.Insert(0, new EditorBuildSettingsScene(_gamePath, true));
             scenes.Insert(0, new EditorBuildSettingsScene(MenuPath, true));
             scenes.Insert(0, new EditorBuildSettingsScene(BootPath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
