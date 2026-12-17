@@ -47,6 +47,11 @@ GameObject:
   - component: {fileID: 3587427988886197082}
   - component: {fileID: 2517544942264062167}
   - component: {fileID: 3197243739385983791}
+  - component: {fileID: 7902464209759558428}
+  - component: {fileID: 1724695554250629165}
+  - component: {fileID: 3771853685999161693}
+  - component: {fileID: 1689944887825315232}
+  - component: {fileID: 1043055636237071800}
   - component: {fileID: 6975267672850020763}
   - component: {fileID: 3916397771744617194}
   - component: {fileID: 8519472530909229341}
@@ -189,7 +194,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1656463717361693011}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d55ceaaec1bae44449d0cb0faa1eb98a, type: 3}
   m_Name: 
@@ -198,6 +203,101 @@ MonoBehaviour:
   interactor: {fileID: 2517544942264062167}
   input: {fileID: 1315297312202268021}
   cameraRig: {fileID: 0}
+--- !u!114 &7902464209759558428
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1656463717361693011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
+--- !u!114 &1724695554250629165
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1656463717361693011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd1d75dd93b593d4c8403585fe025030, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.HunterController
+  input: {fileID: 1315297312202268021}
+  interactor: {fileID: 2517544942264062167}
+  cameraTransform: {fileID: 0}
+  range: 40
+  damage: 50
+  fireCooldown: 0.35
+  mask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  maxHealth: 100
+  wrongPropPenalty: 10
+--- !u!114 &3771853685999161693
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1656463717361693011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05796afca7f5231449991469d5c30c3d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.Hider
+  maxHealth: 100
+--- !u!114 &1689944887825315232
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1656463717361693011}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f467f62073c5477488eeca4e342ef4dd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.PropDisguise
+  catalog: {fileID: 11400000, guid: bdded705c2b0bc7448517f93669618dc, type: 2}
+  newPropEachTime: 1
+  idleDelay: 1.2
+  moveThreshold: 0.15
+  allowDisguise: 1
+  externallyDriven: 0
+  manualMode: 0
+  changeCooldown: 0.5
+  humanVisual: {fileID: 2247180126436236938}
+  bodyCollider: {fileID: 5707936812992019158}
+--- !u!114 &1043055636237071800
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1656463717361693011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9f128174aac39247b269a94ac1b302e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Ui.PropHuntHUD
+  game: {fileID: 0}
+  lowTimeThreshold: 30
+  countdownThreshold: 10
+  maxFeedLines: 5
+  feedLifetime: 4
 --- !u!114 &6975267672850020763
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -210,7 +310,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 2310736472
+  GlobalObjectIdHash: 3905003149
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0

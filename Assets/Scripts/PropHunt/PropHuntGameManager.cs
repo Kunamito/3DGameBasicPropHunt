@@ -461,6 +461,8 @@ namespace PropHunt.Hunt
 
             if (IsSpectating) UpdateSpectate();
 
+            if (Phase != RoundPhase.Over && Pressed(Key.Tab, Key.Tab)) ToggleOnlineCursor(local);
+
             if (Phase == RoundPhase.ChoosingRole)
             {
                 if (IsOnlineHost && (Pressed(Key.Enter, Key.NumpadEnter) || PadPressed(g => g.startButton))) Replay();
@@ -501,9 +503,9 @@ namespace PropHunt.Hunt
                 }
             }
 
-            SetCursorLocked(phase != RoundPhase.Over);
             if (IsSpectating) _spectateTarget = null;
             else local.RebindCamera();
+            SetCursorLocked(phase != RoundPhase.Over && phase != RoundPhase.ChoosingRole);
 
             if (phase == RoundPhase.Hiding)
                 PlayerDebugHUD.ShowMessage(hunter ? "The props are hiding..." : "Hide! Aim at an object and transform.", 2.5f);
@@ -556,6 +558,13 @@ namespace PropHunt.Hunt
         void KeepCursorFree()
         {
             if (Cursor.lockState != CursorLockMode.None) SetCursorLocked(false);
+        }
+
+        void ToggleOnlineCursor(NetworkPlayer local)
+        {
+            var debugHud = local.GetComponent<PlayerDebugHUD>();
+            if (debugHud != null && debugHud.isActiveAndEnabled) return;
+            SetCursorLocked(Cursor.lockState != CursorLockMode.Locked);
         }
 
         void TeleportPlayer(Pose pose)

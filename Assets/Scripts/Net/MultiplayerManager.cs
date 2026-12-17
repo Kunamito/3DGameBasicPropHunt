@@ -351,7 +351,6 @@ namespace PropHunt.Net
 
         void DrawInGameOverlay()
         {
-            // Only once the game scene is up; the player menu (Tab) frees the cursor so this button can be clicked.
             if (SceneManager.GetActiveScene().name != gameScene) return;
 
             const float w = 230f, h = 108f;
@@ -361,7 +360,8 @@ namespace PropHunt.Net
             string code = SessionCode;
             GUILayout.Label(_isSolo ? "Solo game" : (string.IsNullOrEmpty(code) ? "Online game" : "Game code:  " + code), _small);
             GUILayout.Label("Players: " + NetworkPlayer.All.Count + (_isHost ? "   (host)" : ""), _small);
-            if (GUILayout.Button("Leave game  (Tab for cursor)", GUILayout.Height(30))) RequestLeave();
+            string leaveLabel = Cursor.lockState == CursorLockMode.Locked ? "Leave game  (Tab for cursor)" : "Leave game";
+            if (GUILayout.Button(leaveLabel, GUILayout.Height(30))) RequestLeave();
             GUILayout.EndArea();
         }
     }

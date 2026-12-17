@@ -257,7 +257,7 @@ namespace PropHunt.Ui
             string hint;
             if (!game.IsOnlineHost) hint = "Waiting for the host...";
             else if (count < 2) hint = "Waiting for at least 2 players...";
-            else hint = "<b>[Enter]</b> to start the round (the hunter is picked at random)   -   [Tab] frees the mouse";
+            else hint = "<b>[Enter]</b> to start the round (the hunter is picked at random)   -   [Tab] toggles mouse look";
             GUI.Label(new Rect(0, top + 98, w, 30), hint, _small);
             if (game.IsOnlineHost && count >= 2 && GUI.Button(new Rect(w / 2f - 130, top + 138, 260, 44), "Start round", _button))
                 game.Replay();
