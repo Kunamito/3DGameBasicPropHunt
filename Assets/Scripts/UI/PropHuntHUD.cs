@@ -222,6 +222,7 @@ namespace PropHunt.Ui
                 case RoundPhase.ChoosingRole:
                     if (game.OnlineSession) DrawLobby();
                     else DrawRoleMenu();
+                    DrawQualityButton();
                     break;
                 case RoundPhase.Hiding:
                     DrawHiding();
@@ -269,6 +270,14 @@ namespace PropHunt.Ui
             Fill(new Rect(0, h - 120, w, 70), new Color(0f, 0f, 0f, 0.6f));
             GUI.Label(new Rect(0, h - 115, w, 36), "<color=#FF7070>You are spectating</color>", _big);
             GUI.Label(new Rect(0, h - 80, w, 24), "[E] or [Click]: next player", _small);
+        }
+
+        void DrawQualityButton()
+        {
+            if (GraphicsQuality.Instance == null) return;
+            string label = GraphicsQuality.IsHigh ? "Qualité : <b>Haute</b>" : "Qualité : <b>Basse</b>";
+            if (GUI.Button(new Rect(Screen.width - 230, Screen.height - 70, 210, 44), label, _button))
+                GraphicsQuality.Toggle();
         }
 
         void DrawRoleMenu()
@@ -479,8 +488,11 @@ namespace PropHunt.Ui
         void DrawEnd()
         {
             float w = Screen.width, h = Screen.height;
-            float y = h * 0.33f;
-            Fill(new Rect(0, y, w, 190), new Color(0f, 0f, 0f, 0.65f));
+            float y = h * 0.3f;
+            var stats = RoundStats.Instance;
+            bool hasStats = stats != null && stats.Ready;
+            float statsH = hasStats ? 84f : 0f;
+            Fill(new Rect(0, y, w, 190 + statsH), new Color(0f, 0f, 0f, 0.65f));
             string color = game.PlayerWon ? "#7CFC7C" : "#FF7070";
             string title = game.PlayerWon ? "VICTORY" : "DEFEAT";
             GUI.Label(new Rect(0, y + 10, w, 50), $"<color={color}>{title}</color>", _big);
@@ -489,6 +501,15 @@ namespace PropHunt.Ui
             int found = Mathf.Clamp(game.HidersTotal - game.HidersAlive, 0, game.HidersTotal);
             GUI.Label(new Rect(0, y + 84, w, 24),
                 $"<color=#bbbbbb>Props found: {found}/{game.HidersTotal}   |   Time left: {FormatTime(game.TimeLeft)}</color>", _small);
+
+            // Round statistics (skill 45)
+            if (hasStats)
+            {
+                GUI.Label(new Rect(0, y + 110, w, 24), $"<color=#FFD36B>{stats.BestHunterLine}</color>", _small);
+                GUI.Label(new Rect(0, y + 134, w, 24), $"<color=#7CFC7C>{stats.BravestPropLine}</color>", _small);
+                GUI.Label(new Rect(0, y + 162, w, 24), $"<size=13><color=#bbbbbb>{stats.RecordLine}</color></size>", _small);
+                y += statsH;
+            }
 
             float bw = 230, gap = 30, bx = (w - bw * 2 - gap) / 2f;
             if (game.OnlineSession)

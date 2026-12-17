@@ -121,6 +121,7 @@ namespace PropHunt.Hunt
         void Fire()
         {
             if (!CanShoot || !IsAlive || _wasHolding || Time.time < _nextFire) return;
+            if (UiBlock.Active) return; // clicking in a menu must not shoot
             if (interactor != null && interactor.Held != null) return;
             if (cameraTransform == null) return;
             _nextFire = Time.time + fireCooldown;
@@ -139,7 +140,7 @@ namespace PropHunt.Hunt
             var kind = CastShot(origin, dir, out Hider hider, out Vector3 end);
             if (kind == ShotKind.Hider)
             {
-                hider.TakeDamage(damage);
+                hider.TakeDamage(damage, "You");
                 HitHider?.Invoke(hider);
                 PlayerDebugHUD.ShowMessage(hider.IsAlive ? "Hit!" : "Prop eliminated!", 1.2f);
             }

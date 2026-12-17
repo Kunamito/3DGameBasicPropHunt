@@ -40,6 +40,7 @@ namespace PropHunt.Hunt
             _source.rolloffMode = AudioRolloffMode.Linear;
             _source.minDistance = 2f;
             _source.maxDistance = maxDistance;
+            PropHunt.Sound.GameAudio.Route(_source, PropHunt.Sound.AudioChannel.Sfx);
         }
 
         void OnEnable() => _input.TauntPressed += Taunt;

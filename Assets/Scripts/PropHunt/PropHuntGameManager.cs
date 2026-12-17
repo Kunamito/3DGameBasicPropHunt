@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PropHunt.Grenades;
 using PropHunt.Input;
 using PropHunt.Interaction;
 using PropHunt.Net;
@@ -77,6 +78,9 @@ namespace PropHunt.Hunt
         public bool PlayerWon => PlayerIsHunter ? HunterWon : !HunterWon;
         public string ResultMessage { get; private set; }
 
+        /// <summary>Hiders of the current offline round (bots + the player when hiding).</summary>
+        public IReadOnlyList<Hider> ActiveHiders => _activeHiders;
+
         readonly List<Hider> _activeHiders = new();
         IHunter _onlineHunter;
         int _onlineTotal;
@@ -88,6 +92,7 @@ namespace PropHunt.Hunt
         void Awake()
         {
             Instance = this;
+            if (GetComponent<RoundStats>() == null) gameObject.AddComponent<RoundStats>();
             if (cameraRig == null) cameraRig = FindAnyObjectByType<ThirdPersonCamera>();
 
             if (OnlineSession)
@@ -150,6 +155,8 @@ namespace PropHunt.Hunt
             if (p.GetComponent<NoiseEmitter>() == null) p.AddComponent<NoiseEmitter>();
             if (p.GetComponent<TauntAbility>() == null) p.AddComponent<TauntAbility>();
             if (p.GetComponent<PropMorph>() == null) p.AddComponent<PropMorph>();
+            if (p.GetComponent<GrenadeInventory>() == null) p.AddComponent<GrenadeInventory>();
+            if (p.GetComponent<PauseMenu>() == null) p.AddComponent<PauseMenu>();
             var playerDisguise = p.GetComponent<PropDisguise>();
             if (playerDisguise != null) playerDisguise.manualMode = true;
 
@@ -159,6 +166,21 @@ namespace PropHunt.Hunt
                 playerHider.Damaged += OnPlayerHiderDamaged;
             }
             if (playerHunter != null) playerHunter.Died += OnHunterDied;
+        }
+
+        /// <summary>
+        /// Spawn pose of a pawn/bot, registering its current pose if it was never recorded
+        /// (e.g. player pawn bound after Awake, or session was online when Awake ran and
+        /// returned early). Avoids KeyNotFoundException in StartRound.
+        /// </summary>
+        Pose GetSpawn(Component c)
+        {
+            if (!_spawns.TryGetValue(c, out Pose pose))
+            {
+                pose = new Pose(c.transform.position, c.transform.rotation);
+                _spawns[c] = pose;
+            }
+            return pose;
         }
 
         void UnbindPlayerObject()
@@ -311,8 +333,9 @@ namespace PropHunt.Hunt
             ResultMessage = null;
             SetCursorLocked(true);
 
-            // Player back to spawn
-            if (playerMovement != null) TeleportPlayer(SpawnPose(playerMovement));
+            // Player back to spawn, with a full stock of grenades
+            if (playerMovement != null) TeleportPlayer(GetSpawn(playerMovement));
+            if (playerMovement != null && playerMovement.TryGetComponent(out GrenadeInventory grenades)) grenades.ResetCounts();
             if (playerHider != null)
             {
                 playerHider.ResetHider();
@@ -330,7 +353,7 @@ namespace PropHunt.Hunt
                 foreach (var bot in _hunterBots)
                 {
                     if (bot == null) continue;
-                    Pose p = SpawnPose(bot);
+                    Pose p = GetSpawn(bot);
                     bot.BeginRound(p.position, p.rotation, transform.position, _activeHiders);
                 }
             }
@@ -341,7 +364,7 @@ namespace PropHunt.Hunt
             {
                 HidersAlive++;
                 if (h == playerHider) continue;
-                Pose spawn = SpawnPose(h);
+                Pose spawn = GetSpawn(h);
                 h.gameObject.SetActive(true);
                 h.ResetHider();
                 if (h.Disguise != null) { h.Disguise.ResetState(); h.Disguise.allowDisguise = true; }

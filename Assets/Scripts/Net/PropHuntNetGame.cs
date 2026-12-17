@@ -171,6 +171,7 @@ namespace PropHunt.Net
             for (int i = 0; i < players.Count; i++)
             {
                 var player = players[i];
+                player.ServerResetGrenades();
                 player.ServerBeginRound(player == hunter ? NetworkPlayer.RoleHunter : NetworkPlayer.RoleHider);
                 Vector3 position = new Vector3(i * 1.5f, 0.05f, 0f);
                 Quaternion rotation = Quaternion.identity;
@@ -217,7 +218,7 @@ namespace PropHunt.Net
             byte fx = 0;
             if (kind == ShotKind.Hider && hider != null)
             {
-                hider.TakeDamage(weapon.damage);
+                hider.TakeDamage(weapon.damage, shooter.DisplayName);
                 var target = hider.GetComponent<NetworkPlayer>();
                 if (target != null)
                 {
@@ -232,6 +233,18 @@ namespace PropHunt.Net
                 fx = 3;
             }
             shooter.ShotFxRpc(end, fx);
+        }
+
+        /// <summary>End of round statistics computed by the host (RoundStats), sent to every player.</summary>
+        public void ServerSendStats(byte[] slots, int[] finds, float[] closest, byte[] flags)
+        {
+            if (IsServer) StatsRpc(slots, finds, closest, flags);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void StatsRpc(byte[] slots, int[] finds, float[] closest, byte[] flags)
+        {
+            if (RoundStats.Instance != null) RoundStats.Instance.ApplyNetwork(slots, finds, closest, flags);
         }
 
         [Rpc(SendTo.Everyone)]

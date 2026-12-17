@@ -151,7 +151,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Net.MultiplayerManager
   menuScene: MainMenu
-  gameScene: BetaTest
+  gameScene: Game
   playerPrefab: {fileID: 6975267672850020763, guid: 60b4ed250591a44f896dadf1a5ff049c, type: 3}
   maxPlayers: 8
 --- !u!114 &2064804727

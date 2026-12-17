@@ -34,6 +34,7 @@ namespace PropHunt.Hunt
             _line.SetPosition(1, to);
             _until = Time.time + duration;
             _line.enabled = true;
+            PropHunt.Core.FxLibrary.Gunshot(gameObject);
         }
 
         void LateUpdate()

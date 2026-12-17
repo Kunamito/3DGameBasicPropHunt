@@ -568,7 +568,7 @@ namespace PropHunt.Hunt
             _recoil = Mathf.Min(1.5f, _recoil + 0.6f);
             Vector3 end = point;
             if (!hit) end += Random.insideUnitSphere * spread;
-            else if (target != null) target.TakeDamage(damage);
+            else if (target != null) target.TakeDamage(damage, name);
             else ApplyPenalty();
 
             NoiseSystem.Emit(transform.position, shotNoiseRadius, true, gameObject, false, NoiseKind.Shot);
@@ -678,9 +678,17 @@ namespace PropHunt.Hunt
         static bool IsDisguised(Hider h) => h.Disguise != null && h.Disguise.isActiveAndEnabled && h.Disguise.IsDisguised;
         static Vector3 AimPoint(Hider h) => h.transform.position + Vector3.up * (IsDisguised(h) ? 0.4f : 1f);
 
+        float _blindUntil;
+
+        /// <summary>Flashbang: the bot sees nothing for <paramref name="seconds"/>.</summary>
+        public void Blind(float seconds) => _blindUntil = Mathf.Max(_blindUntil, Time.time + seconds);
+        public bool IsBlind => Time.time < _blindUntil;
+
         bool CanSee(Transform target, Vector3 point)
         {
+            if (IsBlind) return false;
             Vector3 eye = EyePos;
+            if (PropHunt.Grenades.SmokeZone.Blocks(eye, point)) return false;
             Vector3 to = point - eye;
             float dist = to.magnitude;
             if (dist > viewRange || dist < 0.01f) return false;
