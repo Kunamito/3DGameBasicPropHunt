@@ -21,7 +21,7 @@ namespace PropHunt.Hunt
         [Range(0.5f, 1f)] public float lowRenderScale = 0.75f;
 
         public static GraphicsQuality Instance { get; private set; }
-        public static bool IsHigh => PlayerPrefs.GetInt(PrefKey, 1) == 1;
+        public static bool IsHigh => PlayerPrefs.GetInt(PrefKey, 0) == 1;
 
         Volume _volume;
         UniversalRenderPipelineAsset _urp;

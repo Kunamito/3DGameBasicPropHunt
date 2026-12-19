@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PropHunt.Hunt;
+using PropHunt.Interaction;
 using PropHunt.Net;
 using UnityEngine;
 
@@ -53,6 +54,8 @@ namespace PropHunt.Ui
         string _bannerText;
         float _bannerUntil;
         string _damageText;
+        readonly List<Door> _doors = new List<Door>();
+        float _nextDoorScan;
         float _damageTextUntil;
 
         static int _epoch;
@@ -241,6 +244,45 @@ namespace PropHunt.Ui
                     DrawEnd();
                     break;
             }
+
+            if (game.Phase == RoundPhase.Hiding || game.Phase == RoundPhase.Hunting) DrawDoorHint();
+        }
+
+        void DrawDoorHint()
+        {
+            var player = game.playerMovement;
+            if (player == null || !player.isActiveAndEnabled || game.IsSpectating || UiBlock.Active) return;
+
+            if (Time.time >= _nextDoorScan)
+            {
+                _nextDoorScan = Time.time + 2f;
+                _doors.Clear();
+                _doors.AddRange(FindObjectsByType<Door>());
+            }
+
+            Vector3 position = player.transform.position + Vector3.up;
+            Door nearest = null;
+            float best = 2.5f;
+            foreach (var door in _doors)
+            {
+                if (door == null) continue;
+                var collider = door.GetComponentInChildren<Collider>();
+                Vector3 point = collider != null ? collider.bounds.ClosestPoint(position) : door.transform.position;
+                float distance = Vector3.Distance(point, position);
+                if (distance < best) { best = distance; nearest = door; }
+            }
+            if (nearest == null) return;
+
+            var input = game.playerInput;
+            bool pad = input != null && input.CurrentDevice == "Gamepad";
+            string key = input != null ? input.GetBindingLabel(input.InteractAction, pad) : "E";
+            string text = nearest.locked
+                ? "This door is locked (use the button)"
+                : $"Press <color=#7CFC7C>[{key}]</color> to {(nearest.IsOpen ? "close" : "open")} the door";
+
+            float w = Screen.width, h = Screen.height;
+            Fill(new Rect(w / 2f - 210, h * 0.68f, 420, 36), new Color(0f, 0f, 0f, 0.6f));
+            GUI.Label(new Rect(w / 2f - 210, h * 0.68f + 5, 420, 28), text, _small);
         }
 
         // ------------------------------------------------------------------ screens
@@ -275,7 +317,7 @@ namespace PropHunt.Ui
         void DrawQualityButton()
         {
             if (GraphicsQuality.Instance == null) return;
-            string label = GraphicsQuality.IsHigh ? "Qualité : <b>Haute</b>" : "Qualité : <b>Basse</b>";
+            string label = GraphicsQuality.IsHigh ? "Quality: <b>High</b>" : "Quality: <b>Low</b>";
             if (GUI.Button(new Rect(Screen.width - 230, Screen.height - 70, 210, 44), label, _button))
                 GraphicsQuality.Toggle();
         }
