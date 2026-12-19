@@ -504,7 +504,7 @@ namespace PropHunt.Hunt
             bool alive = local.IsAliveFlag;
             RoundPhase phase = Phase;
 
-            bool canAct = !IsSpectating &&
+            bool canAct = alive && !IsSpectating &&
                           (phase == RoundPhase.ChoosingRole || phase == RoundPhase.Hunting || (phase == RoundPhase.Hiding && !hunter));
             SetPlayerFrozen(!canAct);
 
