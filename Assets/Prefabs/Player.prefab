@@ -47,11 +47,11 @@ GameObject:
   - component: {fileID: 3587427988886197082}
   - component: {fileID: 2517544942264062167}
   - component: {fileID: 3197243739385983791}
-  - component: {fileID: 7902464209759558428}
-  - component: {fileID: 1724695554250629165}
-  - component: {fileID: 3771853685999161693}
-  - component: {fileID: 1689944887825315232}
-  - component: {fileID: 1043055636237071800}
+  - component: {fileID: 2133720314762672224}
+  - component: {fileID: 1671716824728964375}
+  - component: {fileID: 3574465341932705441}
+  - component: {fileID: 5289970496468780844}
+  - component: {fileID: 8343261844611487159}
   - component: {fileID: 6975267672850020763}
   - component: {fileID: 3916397771744617194}
   - component: {fileID: 8519472530909229341}
@@ -71,7 +71,7 @@ Transform:
   m_GameObject: {fileID: 1656463717361693011}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.05, z: 0}
+  m_LocalPosition: {x: 2.3, y: 0.05, z: 2.61}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -142,6 +142,7 @@ MonoBehaviour:
   deceleration: 40
   airControl: 0.35
   rotationSpeed: 720
+  alignToCamera: 0
   gravity: -25
   fallGravityMultiplier: 1.6
   jumpHeight: 1.4
@@ -203,7 +204,7 @@ MonoBehaviour:
   interactor: {fileID: 2517544942264062167}
   input: {fileID: 1315297312202268021}
   cameraRig: {fileID: 0}
---- !u!114 &7902464209759558428
+--- !u!114 &2133720314762672224
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -223,7 +224,7 @@ MonoBehaviour:
   m_IgnoreFromBuild: 1
   m_ApplyToChildren: 1
   m_AffectedAgents: ffffffffi
---- !u!114 &1724695554250629165
+--- !u!114 &1671716824728964375
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -246,7 +247,7 @@ MonoBehaviour:
     m_Bits: 4294967295
   maxHealth: 100
   wrongPropPenalty: 10
---- !u!114 &3771853685999161693
+--- !u!114 &3574465341932705441
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -259,7 +260,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PropHunt.Hunt.Hider
   maxHealth: 100
---- !u!114 &1689944887825315232
+--- !u!114 &5289970496468780844
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -281,7 +282,8 @@ MonoBehaviour:
   changeCooldown: 0.5
   humanVisual: {fileID: 2247180126436236938}
   bodyCollider: {fileID: 5707936812992019158}
---- !u!114 &1043055636237071800
+  morphPuff: 1
+--- !u!114 &8343261844611487159
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -310,7 +312,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3905003149
+  GlobalObjectIdHash: 3328445531
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
